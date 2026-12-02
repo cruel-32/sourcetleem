@@ -9,6 +9,7 @@ function createApp() {
   const app = express();
   const token = crypto.randomBytes(32).toString("hex");
   const repositories = new Set();
+  app.locals.isRegisteredRepository = value => { try { return repositories.has(fs.realpathSync(value)); } catch { return false; } };
   app.disable("x-powered-by");
   app.use((req, res, next) => {
     res.set({
@@ -87,6 +88,10 @@ function createApp() {
   app.post("/api/rename-branch", route(req => git.renameBranch(repo(req),req.body)));
   app.post("/api/resolve-conflict", route(req => git.resolveConflict(repo(req),req.body)));
   app.get("/api/file-history", route(req => git.fileHistory(repo(req),{path:req.query.path,limit:req.query.limit ? Number(req.query.limit) : 200})));
+  app.get("/api/submodules", route(req => git.submodules(repo(req))));
+  app.post("/api/submodules", route(req => git.updateSubmodules(repo(req),req.body)));
+  app.get("/api/lfs", route(req => git.lfsInfo(repo(req))));
+  app.post("/api/lfs", route(req => git.lfs(repo(req),req.body)));
   app.use("/api", (req,res) => res.status(404).json({ok:false,error:"지원하지 않는 API입니다."}));
   app.use(express.static(path.join(__dirname,"..","public")));
   app.use((error,req,res,next) => res.status(400).json({ok:false,error:error.type === "entity.parse.failed" ? "올바른 JSON 요청이 필요합니다." : error.message}));

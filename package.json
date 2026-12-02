@@ -1,6 +1,6 @@
 {
   "name": "hybrid-git-engine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "SourceTree 동작을 참고한 독립 Node.js/Electron Git 데스크톱 클라이언트",
   "type": "commonjs",

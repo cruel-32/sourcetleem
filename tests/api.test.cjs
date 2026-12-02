@@ -11,7 +11,10 @@ test('API requires local origin, token and explicitly opened repository; staged-
   const dir = await fs.mkdtemp(path.resolve('.test-tmp/api-'));
   await git.init(dir);
   await git.setConfig(dir,{name:'API Test',email:'api@example.test'});
-  const server = createApp().listen(0,'127.0.0.1');
+  const application = createApp();
+  assert.equal(application.locals.isRegisteredRepository(dir),false);
+  assert.equal(application.locals.isRegisteredRepository(null),false);
+  const server = application.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -30,6 +33,8 @@ test('API requires local origin, token and explicitly opened repository; staged-
   };
   assert.equal((await call('status')).ok,false);
   assert.equal((await call('open',{})).ok,true);
+  assert.equal(application.locals.isRegisteredRepository(dir),true);
+  assert.equal(application.locals.isRegisteredRepository(path.dirname(dir)),false);
   assert.equal((await call('status')).result.unborn,true);
   await fs.writeFile(path.join(dir,'selected.txt'),'selected');
   await fs.writeFile(path.join(dir,'unselected.txt'),'unselected');

@@ -35,6 +35,7 @@ async function main() {
     for(const child of Object.keys(data.dependencies||{}))await dependency(child,source);
   }
   await dependency('express',root);
+  for(const document of ['README.md','RECONSTRUCTION.md','GUI-PARITY.md']) await fs.copyFile(path.join(root,document),path.join(output,document));
   await fs.writeFile(path.join(output,'START-HERE.txt'),'Run SourceTreeNode.exe. Git for Windows must be installed and available on PATH.\r\nIndependent Node.js implementation; not an official Atlassian product.\r\n');
   console.log(output);
 }

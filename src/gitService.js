@@ -127,10 +127,16 @@ const api = {
     const selected = files(paths); const state = await api.status(root);
     return run(root, state.unborn ? ['rm', '--cached', '-f', '-r', '--', ...selected] : ['restore', '--staged', '--', ...selected]);
   }),
-  commit: (dir, { message, amend = false }) => mutate(dir, root => {
-    boolean(amend, 'amend');
+  commit: (dir, { message, amend = false, signoff = false, sign = false, noVerify = false, author }) => mutate(dir, root => {
+    for (const [name, input] of Object.entries({ amend, signoff, sign, noVerify })) boolean(input, name);
     if (typeof message !== 'string' || !message.trim() || message.includes('\0')) throw new Error('Commit message is required');
-    return run(root, ['commit', ...(amend ? ['--amend'] : []), '-m', message]);
+    const options = [];
+    if (author !== undefined) {
+      if (!author || typeof author !== 'object' || Array.isArray(author) || typeof author.name !== 'string' || !author.name.trim() || /[\r\n\0<>]/.test(author.name) || typeof author.email !== 'string' || !/^[^\s<>@]+@[^\s<>@]+$/.test(author.email)) throw new Error('Author requires a name and valid email without line breaks');
+      options.push('--author', `${author.name.trim()} <${author.email}>`);
+    }
+    if (amend) options.push('--amend'); if (signoff) options.push('--signoff'); if (sign) options.push('--gpg-sign'); if (noVerify) options.push('--no-verify');
+    return run(root, ['commit', ...options, '-m', message]);
   }),
   checkout: (dir, ref) => mutate(dir, async root => {
     value(ref, 'branch');
@@ -209,6 +215,44 @@ const api = {
     if (!['soft', 'mixed', 'hard'].includes(mode)) throw new Error('Invalid reset mode'); return run(root, ['reset', `--${mode}`, await refExists(root, ref)]);
   }),
   discard: (dir, paths) => mutate(dir, root => run(root, ['restore', '--worktree', '--', ...files(paths)])),
+  submodules: dir => read(dir, async root => {
+    const result = [], visited = new Set();
+    async function walk(directory, prefix = '') {
+      const canonical = await fs.realpath(directory); if (visited.has(canonical)) return; visited.add(canonical);
+      const entries = (await run(directory, ['ls-files', '--stage', '-z'])).split('\0');
+      const links = new Map();
+      for (const entry of entries) {
+        const match = entry.match(/^160000 ([a-f0-9]+) ([0-3])\t([\s\S]+)$/);
+        if (match) links.set(match[3], { oid: match[1], conflicted: match[2] !== '0' });
+      }
+      for (const [file, link] of links) {
+        files([file]); const fullPath = path.join(directory, file), displayPath = prefix + file;
+        let initialized = false;
+        try { await fs.lstat(path.join(fullPath, '.git')); initialized = true; } catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+        let oid = link.oid, state = link.conflicted ? 'conflicted' : 'uninitialized';
+        if (initialized) { oid = await refExists(fullPath, 'HEAD'); if (!link.conflicted) state = oid === link.oid ? 'clean' : 'modified'; }
+        result.push({ path: displayPath, oid, state, description: '' });
+        if (initialized) await walk(fullPath, displayPath + '/');
+      }
+    }
+    await walk(root); return result;
+  }),
+  updateSubmodules: (dir, { paths, recursive = true } = {}) => mutate(dir, root => {
+    boolean(recursive, 'recursive');
+    return run(root, ['submodule', 'update', '--init', ...(recursive ? ['--recursive'] : []), ...(paths === undefined ? [] : ['--', ...files(paths)])]);
+  }),
+  lfsInfo: dir => read(dir, async root => {
+    let version;
+    try { version = (await run(root, ['lfs', 'version'])).trim(); }
+    catch (error) { return { available: false, version: '', status: '', patterns: '', error: error.message }; }
+    return { available: true, version, status: await run(root, ['lfs', 'status']), patterns: await run(root, ['lfs', 'track']) };
+  }),
+  lfs: (dir, { action, patterns }) => mutate(dir, async root => {
+    if (!['track', 'untrack'].includes(action)) throw new Error('Invalid LFS action');
+    if (!Array.isArray(patterns) || !patterns.length) throw new Error('Enter at least one LFS pattern');
+    for (const pattern of patterns) { value(pattern, 'LFS pattern'); if (pattern.includes('\n') || pattern.includes('\r') || path.isAbsolute(pattern) || pattern.split(/[\\/]/).includes('..')) throw new Error('LFS patterns must be relative to repository'); }
+    await run(root, ['lfs', 'version']); return run(root, ['lfs', action, '--', ...patterns]);
+  }),
   init: async dir => { value(dir, 'directory'); await fs.mkdir(path.resolve(dir), { recursive: true }); return run(path.resolve(dir), ['init']); },
   clone: async (dir, { url }) => {
     value(dir, 'directory'); value(url, 'clone URL'); const destination = path.resolve(dir);
@@ -221,9 +265,14 @@ const api = {
   }),
   setConfig: (dir, { name, email }) => mutate(dir, async root => { await run(root, ['config', '--local', 'user.name', value(name, 'name')]); await run(root, ['config', '--local', 'user.email', value(email, 'email')]); return api.getConfig(root); })
 };
-for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, { remote = 'origin', ref } = {}) => mutate(dir, async root => {
+for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, { remote = 'origin', ref, prune = false, tags = false, rebase = false, ffOnly = false, forceWithLease = false } = {}) => mutate(dir, async root => {
+  for (const [label, input] of Object.entries({ prune, tags, rebase, ffOnly, forceWithLease })) boolean(input, label);
+  if (rebase && ffOnly) throw new Error('Select rebase or fast-forward-only, not both');
+  if ((command !== 'fetch' && prune) || (command !== 'pull' && (rebase || ffOnly)) || (command !== 'push' && forceWithLease)) throw new Error('Option does not apply to this operation');
   value(remote, 'remote'); const names = (await run(root, ['remote'])).trim().split('\n'); if (!names.includes(remote)) throw new Error('Select a configured remote');
-  return run(root, [command, ...(command === 'pull' ? ['--no-rebase'] : []), remote, ...(ref ? [value(ref, 'reference')] : [])]);
+  const options = command === 'pull' ? [rebase ? '--rebase' : '--no-rebase', ...(ffOnly ? ['--ff-only'] : [])] : [];
+  if (prune) options.push('--prune'); if (tags) options.push('--tags'); if (forceWithLease) options.push('--force-with-lease');
+  return run(root, [command, ...options, remote, ...(ref ? [value(ref, 'reference')] : [])]);
 });
 for (const [method, command] of [['merge', 'merge'], ['rebase', 'rebase'], ['cherryPick', 'cherry-pick'], ['revert', 'revert']]) api[method] = (dir, { ref, action } = {}) => mutate(dir, async root => {
   if (action) { if (!['abort', 'continue', 'skip'].includes(action) || (method === 'merge' && action === 'skip')) throw new Error('Invalid operation action'); return run(root, [command, `--${action}`]); }

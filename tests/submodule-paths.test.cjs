@@ -1,0 +1,20 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const git = require('../src/gitService');
+test('uninitialized submodule paths preserve parentheses and Unicode',async()=>{
+  await fs.mkdir(path.resolve('.test-tmp'),{recursive:true});
+  const root=await fs.mkdtemp(path.resolve('.test-tmp/submodule-path-'));
+  const raw=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',windowsHide:true}).trim();
+  await git.init(root);await git.setConfig(root,{name:'Path Review',email:'path@example.test'});
+  await fs.writeFile(path.join(root,'base.txt'),'base');await git.stage(root,['base.txt']);await git.commit(root,{message:'base'});
+  const oid=raw('rev-parse','HEAD');const modulePath='modules/한글 (copy)';
+  await fs.writeFile(path.join(root,'.gitmodules'),`[submodule "fixture"]\n\tpath = ${modulePath}\n\turl = https://example.invalid/fixture.git\n`);
+  raw('update-index','--add','--cacheinfo',`160000,${oid},${modulePath}`);
+  const modules=await git.submodules(root);
+  assert.equal(modules[0].path,modulePath);
+  assert.equal(modules[0].description,'');
+});

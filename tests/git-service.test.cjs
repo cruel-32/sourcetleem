@@ -6,6 +6,36 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const git = require('../src/gitService');
 
+test('Submodule inspection/update, optional LFS tracking and transport options', async () => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'rea-git-extra-'));
+  const main = path.join(base, 'main'), child = path.join(base, 'child');
+  try {
+    for (const dir of [main, child]) {
+      await git.init(dir); await git.setConfig(dir, { name: 'Extra Test', email: 'extra@example.invalid' });
+      await fs.writeFile(path.join(dir, 'file.txt'), 'base\n'); await git.stage(dir, ['file.txt']); await git.commit(dir, { message: 'base' });
+    }
+    execFileSync('git', ['-c', 'protocol.file.allow=always', 'submodule', 'add', child, 'modules/child space'], { cwd: main, encoding: 'utf8', stdio: 'pipe' });
+    assert.equal((await git.submodules(main))[0].path, 'modules/child space');
+    assert.equal((await git.submodules(main))[0].state, 'clean');
+    await git.updateSubmodules(main, { paths: ['modules/child space'], recursive: true });
+    await assert.rejects(git.updateSubmodules(main, { recursive: 'false' }));
+    await assert.rejects(git.updateSubmodules(main, { paths: ['../outside'] }));
+    const info = await git.lfsInfo(main);
+    assert.equal(typeof info.available, 'boolean');
+    if (info.available) {
+      await git.lfs(main, { action: 'track', patterns: ['*.asset-test'] });
+      assert.match((await git.lfsInfo(main)).patterns, /\*\.asset-test/);
+      assert.match(await fs.readFile(path.join(main, '.gitattributes'), 'utf8'), /filter=lfs/);
+      await git.lfs(main, { action: 'untrack', patterns: ['*.asset-test'] });
+      assert.doesNotMatch((await git.lfsInfo(main)).patterns, /\*\.asset-test/);
+    }
+    await assert.rejects(git.lfs(main, { action: 'track', patterns: ['../outside'] }));
+    await assert.rejects(git.fetch(main, { prune: 'false' }));
+    await assert.rejects(git.pull(main, { rebase: true, ffOnly: true }));
+    await assert.rejects(git.push(main, { forceWithLease: 'false' }));
+  } finally { await fs.rm(base, { recursive: true, force: true }); }
+});
+
 test('History remains topological when commit timestamps are reversed', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rea-git-topology-'));
   try {
@@ -162,8 +192,14 @@ test('Local remote workflows, worktrees, hooks and patch staging use Git semanti
     await fs.writeFile(hook, '#!/bin/sh\necho hook-ran > .git/rea-hook-marker\nexit 1\n', { mode: 0o755 });
     await assert.rejects(git.commit(clone, { message: 'hook must reject' }));
     assert.match(await fs.readFile(path.join(clone, '.git', 'rea-hook-marker'), 'utf8'), /hook-ran/);
-    await fs.unlink(hook); await git.commit(clone, { message: 'remote change' });
-    await git.push(clone, { ref: branch }); await git.fetch(source); await git.pull(source, { ref: branch });
+    await assert.rejects(git.commit(clone, { message: 'invalid bypass', noVerify: 'true' }));
+    await assert.rejects(git.commit(clone, { message: 'bad author', author: { name: 'Injected\nName', email: 'person@example.invalid' } }));
+    await git.commit(clone, { message: 'remote change', noVerify: true, signoff: true, author: { name: 'Custom Author', email: 'custom@example.invalid' } });
+    const custom = (await git.history(clone, { limit: 1 }))[0]; assert.equal(custom.author, 'Custom Author'); assert.equal(custom.email, 'custom@example.invalid');
+    assert.match(raw(clone, ['log', '-1', '--format=%B']), /Signed-off-by: Clone Test <clone@example.invalid>/);
+    await fs.unlink(hook);
+    await git.push(clone, { ref: branch, forceWithLease: true }); await git.fetch(source, { prune: true, tags: true }); await git.pull(source, { ref: branch, ffOnly: true });
+    await git.pull(source, { ref: branch, rebase: true });
     assert.equal((await fs.readFile(path.join(source, 'file.txt'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
     raw(source, ['worktree', 'add', '-b', 'linked', worktree]);
     assert.equal(await git.validateRepository(worktree), await fs.realpath(worktree));
