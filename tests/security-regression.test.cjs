@@ -1,0 +1,32 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const cp = require('node:child_process');
+const git = require('../src/gitService');
+const base = path.resolve(__dirname, '../.test-tmp');
+fs.mkdirSync(base, {recursive:true});
+const root = fs.mkdtempSync(path.join(base, 'independent-review-'));
+const run=(...args)=>cp.execFileSync('git',args,{cwd:root,encoding:'utf8',windowsHide:true}).trim();
+test('independent regressions: unborn unstage, literal paths, strict amend, topological history',async()=>{
+run('init');run('config','user.name','Review');run('config','user.email','review@example.test');
+fs.writeFileSync(path.join(root,'test.txt'),'one\n');await git.stage(root,['test.txt']);
+fs.writeFileSync(path.join(root,'test.txt'),'two\n');
+await git.unstage(root,['test.txt']);
+assert.equal(run('ls-files'),'');
+assert.equal(fs.readFileSync(path.join(root,'test.txt'),'utf8'),'two\n');
+await git.stage(root,['test.txt']);await git.commit(root,{message:'initial'});
+fs.writeFileSync(path.join(root,'-notes.txt'),'notes');
+await git.stage(root,['-notes.txt']);assert.ok(run('ls-files').includes('-notes.txt'));
+fs.writeFileSync(path.join(root,'test.txt'),'three\n');await git.stage(root,['test.txt']);
+const original=run('rev-parse','HEAD');
+await assert.rejects(git.commit(root,{message:'second',amend:'false'}),/boolean/);
+assert.equal(run('rev-parse','HEAD'),original);
+const tree=run('rev-parse','HEAD^{tree}');
+function datedCommit(message, date, parent){return cp.execFileSync('git',['commit-tree',tree,...(parent?['-p',parent]:[]),'-m',message],{cwd:root,encoding:'utf8',windowsHide:true,env:{...process.env,GIT_AUTHOR_DATE:date,GIT_COMMITTER_DATE:date}}).trim();}
+const olderParent=datedCommit('future parent','2030-01-01T00:00:00Z');
+const newerChild=datedCommit('past child','2020-01-01T00:00:00Z',olderParent);
+run('update-ref','refs/heads/future',olderParent);run('update-ref','refs/heads/past',newerChild);
+const history=await git.history(root);
+assert.ok(history.findIndex(x=>x.oid===newerChild)<history.findIndex(x=>x.oid===olderParent),'child must precede parent for graph rendering');
+});

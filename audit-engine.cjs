@@ -1,0 +1,32 @@
+const fs = require('fs');
+const path = require('path');
+const cp = require('child_process');
+const engine = require('./src/hybridEngine');
+const proc = require('./src/engines/processEngine');
+const root = fs.mkdtempSync(path.join(process.cwd(), 'audit-engine-'));
+const run = (dir, ...args) => cp.execFileSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true }).trim();
+(async()=>{
+ const dir=path.join(root,'repo');fs.mkdirSync(dir);
+ run(dir,'init');run(dir,'config','user.name','Configured User');run(dir,'config','user.email','configured@example.test');
+ fs.writeFileSync(path.join(dir,'tracked.txt'),'initial');run(dir,'add','.');run(dir,'commit','-m','initial');
+ fs.writeFileSync(path.join(dir,'tracked.txt'),'changed');
+ console.log('commit', await engine.commitAll(dir,'native commit'));
+ console.log('actual author',run(dir,'log','-1','--format=%an <%ae>'));
+ fs.writeFileSync(path.join(dir,'한글 파일.txt'),'new');
+ console.log('native status', await engine.status(dir));
+ fs.mkdirSync(path.join(dir,'.gvfs'));
+ console.log('process status', await engine.status(dir));
+ fs.rmdirSync(path.join(dir,'.gvfs'));
+ const bare=path.join(root,'remote.git');fs.mkdirSync(bare);run(bare,'init','--bare');run(dir,'remote','add','origin',bare);
+ console.log('explicit remote decision', (await engine.decide(dir,{remote:'origin'})).reason);
+ console.log('default remote decision', (await engine.decide(dir)).reason);
+ try {console.log('fetch default',await engine.fetch(dir));} catch(e) {console.log('fetch default ERROR',e.message);}
+ console.log('fetch explicit',await engine.fetch(dir,'origin'));
+ fs.writeFileSync(path.join(dir,'.gitattributes'),'*.txt text eol=lf\n');
+ fs.writeFileSync(path.join(dir,'crlf.txt'),'line1\r\nline2\r\n');
+ await engine.commitAll(dir,'attributes test');
+ console.log('native committed CRLF',cp.execFileSync('git',['show','HEAD:crlf.txt'],{cwd:dir}).includes(Buffer.from('\r\n')));
+ run(dir,'add','--renormalize','.');
+ console.log('git renormalize diff',run(dir,'diff','--cached','--stat'));
+ console.log('fixture',root);
+})().catch(e=>{console.error(e);process.exitCode=1;});

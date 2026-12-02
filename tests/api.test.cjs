@@ -1,0 +1,50 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const http = require('node:http');
+const git = require('../src/gitService');
+const {createApp} = require('../src/app');
+
+test('API requires local origin, token and explicitly opened repository; staged-only workflow', async t => {
+  await fs.mkdir(path.resolve('.test-tmp'),{recursive:true});
+  const dir = await fs.mkdtemp(path.resolve('.test-tmp/api-'));
+  await git.init(dir);
+  await git.setConfig(dir,{name:'API Test',email:'api@example.test'});
+  const server = createApp().listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const {token} = await (await fetch(base+'/api/session')).json();
+  assert.equal((await fetch(base+'/api/status?repo='+encodeURIComponent(dir))).status,401);
+  assert.equal((await fetch(base+'/api/session',{headers:{Origin:'https://evil.example'}})).status,403);
+  const badHostStatus = await new Promise((resolve,reject)=>{
+    const req = http.get(base+'/api/session',{headers:{Host:'evil.example:'+server.address().port}},res=>{res.resume();resolve(res.statusCode);});
+    req.on('error',reject);
+  });
+  assert.equal(badHostStatus,403);
+  assert.equal((await fetch(base+'/api/session',{headers:{'Sec-Fetch-Site':'cross-site'}})).status,403);
+  const call = async (endpoint,body) => {
+    const response = await fetch(base+'/api/'+endpoint+(body ? '' : '?repo='+encodeURIComponent(dir)),{method:body?'POST':'GET',headers:{'X-App-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify({repo:dir,...body}):undefined});
+    return {status:response.status,...await response.json()};
+  };
+  assert.equal((await call('status')).ok,false);
+  assert.equal((await call('open',{})).ok,true);
+  assert.equal((await call('status')).result.unborn,true);
+  await fs.writeFile(path.join(dir,'selected.txt'),'selected');
+  await fs.writeFile(path.join(dir,'unselected.txt'),'unselected');
+  assert.equal((await call('stage',{paths:['selected.txt']})).ok,true);
+  assert.equal((await call('commit',{message:'<img src=x onerror="alert(1)">'})).ok,true);
+  const status = await call('status');
+  assert.deepEqual(status.result.files.map(x=>x.path),['unselected.txt']);
+  const history = await call('history');
+  assert.equal(history.result[0].author,'API Test');
+  assert.equal((await call('checkout',{ref:'--force'})).ok,false);
+  const page = await fetch(base);
+  assert.match(page.headers.get('content-security-policy'),/script-src 'self'/);
+  assert.equal(page.headers.get('x-content-type-options'),'nosniff');
+  assert.equal((await call('stage',{paths:['../escape']})).ok,false);
+  const malformed = await fetch(base+'/api/open',{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:'{'});
+  assert.equal(malformed.status,400);
+  assert.equal((await malformed.json()).ok,false);
+});
