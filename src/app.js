@@ -153,10 +153,16 @@ function createApp() {
       if (!url || url.includes("\0") || url.startsWith("-")) throw new Error("올바른 원격 저장소 URL을 입력하세요.");
       try { if (fs.readdirSync(target).length) throw new Error("Clone destination must be empty"); } catch (e) { if (e.code !== "ENOENT") throw e; }
       fs.mkdirSync(path.dirname(target), { recursive: true });
+      const cloneArgs = ["clone", "--progress"];
+      if (req.body.recurseSubmodules) cloneArgs.push("--recurse-submodules");
+      if (typeof req.body.branch === "string" && req.body.branch.trim() && !req.body.branch.trim().startsWith("-") && !req.body.branch.includes("\0")) {
+        cloneArgs.push("--branch", req.body.branch.trim());
+      }
+      cloneArgs.push("--", url, target);
       return jobs.startGitJob({
         label: "저장소 복제",
         cwd: path.dirname(target),
-        args: ["clone", "--progress", "--", url, target],
+        args: cloneArgs,
         onComplete: async () => {
           const dir = fs.realpathSync(await git.validateRepository(target));
           repositories.add(dir);
@@ -175,6 +181,10 @@ function createApp() {
   app.get("/api/jobs/:id", route(req => jobs.getJob(req.params.id)));
   app.post("/api/jobs/:id/cancel", route(req => jobs.cancelJob(req.params.id)));
   app.get("/api/git-info", route(() => git.gitInfo()));
+  app.get("/api/app-version", route(() => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+    return { name: pkg.productName || pkg.name, version: pkg.version, releasesUrl: "https://github.com/cruel-32/sourcetleem/releases/latest" };
+  }));
   app.get("/api/app-store", route(async () => {
     const data = await store.readStore();
     return { ...data, hostingAccounts: store.sanitizeAccounts(data.hostingAccounts) };

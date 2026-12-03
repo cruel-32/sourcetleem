@@ -4,3 +4,4 @@ audit-web-*/
 .test-tmp/
 *.log
 dist/
+release/

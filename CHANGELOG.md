@@ -1,0 +1,14 @@
+# Changelog
+
+SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
+
+## [0.1.0] - 2026-12-03 (Initial Release)
+### Added
+- **SourceTree 스타일 5탭 시작/새 탭 화면**: `로컬 저장소 | 원격 저장소 | 복제 (Clone) | 생성 (Create) | 추가 (Add)` 구성. 등록된 저장소가 없을 때 기본 화면으로 즉시 표시되며, 저장소 탭이 있으면 마지막 활성 탭 자동 열기
+- **분리형 스테이징 & 부분 커밋**: 파일·Hunk·줄(Line) 단위 스테이지/언스테이지/폐기, 드래그 앤 드롭 스테이징, 최근 커밋 메시지 드롭다운, `commit.template` 불러오기, 커밋 후 즉시 푸시, `amend`/signoff/GPG 서명/훅 건너뛰기/사용자 지정 작성자, 병합 시 `MERGE_MSG` 자동 로드
+- **Diff & 이미지 비교**: Unified ↔ Split(좌우) Diff, 공백 무시(`-w`), 컨텍스트 줄 수(`-U`), 작업 디렉터리 및 커밋 상세 **이미지 Diff 뷰어**(나란히/슬라이더/오버레이), 외부 diff/merge 도구 연동
+- **브랜치 그래프 & 기록 탐색**: 8색 브랜치 레인 그래프, 대용량 기록 윈도우 가상화, 두 커밋 비교(`Ctrl+클릭`), 고급 검색 필터(메시지/작성자/변경 내용 `-S`/커밋 SHA), 파일별 기록 및 Blame(주석) 뷰어
+- **원격 전송 & 실시간 진행 창**: Fetch(`--all`/`--prune`/`--tags`/`--force`), Pull(원격 브랜치 선택·라이브 새로고침/`--rebase`/`--ff-only`/`--no-commit`/`--no-ff`/`--log`), Push 브랜치 매핑 테이블(`local:remote`/`-u`/`--force-with-lease`/`--force`) + Push 전 서브모듈 사전 확인, 실시간 로그/취소 진행 창
+- **고급 Git 워크플로우**: 인터랙티브 리베이스 편집기(`pick`/`reword`/`edit`/`squash`/`fixup`/`drop` + 순서 변경), Git Flow(feature/release/hotfix 시작·완료 정책), 서브모듈 추가/업데이트, Git LFS 추적/잠금/풀/푸시, Worktree 관리, 패치(`.patch`) 생성·적용, SSH 키 관리
+- **워크스페이스 & 호스팅 연동**: 상단 툴바 실시간 숫자 배지(Push/Pull/Commit), 터미널 열기(Git Bash/PowerShell), 탐색기 열기, 드래그 스플리터, 우클릭 컨텍스트 메뉴, Flat ↔ Tree 전환, 사용자 지정 액션, GitHub/GitLab/Bitbucket 계정(Windows DPAPI 암호화) & Pull Request 바로 만들기, 다크/라이트 테마 및 전역 앱 옵션
+- **배포 및 자동 업데이트**: 커스텀 SourceTleem 아이콘(PE 리소스 임베딩), GitHub Releases + `electron-updater` 자동 업데이트, GitHub Actions Windows 릴리즈 워크플로우, GitHub Pages 다운로드 랜딩 페이지(`docs/index.html`)

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SourceTleem (소스틀림) — Windows Git GUI 클라이언트 다운로드</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --text: #172b4d;
+      --muted: #5e6c84;
+      --border: #dfe5ef;
+      --primary: #0052cc;
+      --primary-hover: #0747a6;
+      --accent: #00b8d9;
+      --warn-bg: #fff8e6;
+      --warn-border: #f5d487;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11161f;
+        --surface: #19202c;
+        --text: #e6edf7;
+        --muted: #98a6bc;
+        --border: #2a3444;
+        --primary: #2684ff;
+        --primary-hover: #4c9aff;
+        --warn-bg: #2a2414;
+        --warn-border: #614d1c;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 36px 20px 64px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 42px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .brand img { width: 38px; height: 38px; }
+    .brand strong { font-size: 20px; letter-spacing: -0.3px; }
+    .nav-links { display: flex; gap: 16px; font-size: 14px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; }
+    .nav-links a:hover { color: var(--primary); }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 44px 36px;
+      text-align: center;
+      box-shadow: 0 12px 36px rgba(7, 71, 166, 0.08);
+    }
+    .hero-icon { width: 88px; height: 88px; margin-bottom: 14px; filter: drop-shadow(0 8px 18px rgba(7, 71, 166, 0.25)); }
+    .version-pill {
+      display: inline-block;
+      background: rgba(38, 132, 255, 0.12);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 12px; font-size: 34px; letter-spacing: -0.6px; }
+    .subtitle { max-width: 620px; margin: 0 auto 28px; color: var(--muted); font-size: 16px; }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 18px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 24px; border-radius: 8px; font-size: 15px; font-weight: 600;
+      text-decoration: none; transition: transform .08s ease, background .15s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: var(--primary); color: var(--primary); }
+    .meta-note { font-size: 12px; color: var(--muted); }
+
+    .notice {
+      margin-top: 24px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      font-size: 13px;
+      text-align: left;
+    }
+    .notice strong { display: block; margin-bottom: 4px; }
+    .notice ul { margin: 6px 0 0; padding-left: 18px; }
+
+    h2 { margin: 44px 0 16px; font-size: 22px; letter-spacing: -0.3px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 15px; }
+    .card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+    .release-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      font-size: 13px;
+    }
+    .release-notes { white-space: pre-wrap; color: var(--muted); margin-top: 8px; font-family: inherit; }
+
+    footer {
+      margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--muted); text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./">
+        <img src="./icon.svg" alt="SourceTleem">
+        <strong>SourceTleem</strong>
+      </a>
+      <nav class="nav-links">
+        <a href="https://github.com/cruel-32/sourcetleem/releases">릴리즈</a>
+        <a href="https://github.com/cruel-32/sourcetleem/blob/main/CHANGELOG.md">변경 이력</a>
+        <a href="https://github.com/cruel-32/sourcetleem">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <img class="hero-icon" src="./icon.svg" alt="SourceTleem 아이콘">
+      <div><span id="version-pill" class="version-pill">Windows 64-bit · 최신 버전 확인 중…</span></div>
+      <h1>SourceTleem (소스틀림)</h1>
+      <p class="subtitle">
+        익숙한 분리형 스테이징과 브랜치 그래프, 인터랙티브 리베이스, 이미지 Diff, Git Flow까지 갖춘
+        독립 Windows Git GUI 클라이언트입니다.
+      </p>
+      <div class="cta-row">
+        <a id="btn-setup" class="btn btn-primary" href="https://github.com/cruel-32/sourcetleem/releases/latest/download/SourceTleem-Setup.exe">
+          ⬇ Windows 설치 파일 다운로드 (자동 업데이트)
+        </a>
+        <a id="btn-portable" class="btn btn-secondary" href="https://github.com/cruel-32/sourcetleem/releases/latest/download/SourceTleem-Portable.exe">
+          무설치 포터블 (.exe)
+        </a>
+      </div>
+      <div id="release-meta" class="meta-note">Windows 10 / 11 (x64) · Git for Windows 필요</div>
+
+      <div class="notice">
+        <strong>설치 전 참고 사항</strong>
+        <ul>
+          <li><strong>Git for Windows 필수</strong>: 아직 설치되어 있지 않다면 <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a>에서 먼저 설치하세요.</li>
+          <li><strong>Windows SmartScreen 경고</strong>: 코드 서명이 없는 오픈소스 빌드이므로 최초 실행 시 파란 경고창이 뜰 수 있습니다. <b>추가 정보 → 실행</b>을 누르면 정상 설치됩니다.</li>
+          <li><strong>자동 업데이트</strong>: 설치 파일(<code>SourceTleem-Setup.exe</code>)로 설치하면 새 릴리즈 배포 시 앱 안에서 클릭 한 번으로 자동 업데이트됩니다.</li>
+        </ul>
+      </div>
+    </section>
+
+    <h2>주요 기능</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>분리형 스테이징 &amp; 부분 커밋</h3>
+        <p>파일·Hunk·줄(Line) 단위 스테이지/폐기, 드래그 앤 드롭, 최근 커밋 메시지, 커밋 후 즉시 푸시를 지원합니다.</p>
+      </div>
+      <div class="card">
+        <h3>강력한 Diff &amp; 이미지 비교</h3>
+        <p>통합(Unified)·좌우(Split) Diff, 공백 무시, 컨텍스트 줄 조절 및 이미지 나란히/슬라이더/오버레이 비교를 제공합니다.</p>
+      </div>
+      <div class="card">
+        <h3>브랜치 그래프 &amp; 인터랙티브 리베이스</h3>
+        <p>8색 브랜치 레인 그래프, 대용량 기록 가상화, 두 커밋 비교 및 pick/reword/squash/drop 리베이스 편집기를 지원합니다.</p>
+      </div>
+      <div class="card">
+        <h3>Git Flow · LFS · 서브모듈 · Worktree</h3>
+        <p>Git Flow 시작/완료 정책, 서브모듈 관리, Git LFS 잠금/추적, Worktree 및 외부 diff/merge 도구를 지원합니다.</p>
+      </div>
+      <div class="card">
+        <h3>GitHub · GitLab · Bitbucket 연동</h3>
+        <p>원격 저장소 탐색·1클릭 복제, Pull Request 바로 만들기, Windows DPAPI 토큰 암호화 저장을 제공합니다.</p>
+      </div>
+      <div class="card">
+        <h3>다크 모드 &amp; 자동 업데이트</h3>
+        <p>라이트/다크 테마, 사용자 지정 액션, 터미널 즉시 열기, GitHub Releases 기반 자동 업데이트를 지원합니다.</p>
+      </div>
+    </div>
+
+    <h2>최신 릴리즈 노트</h2>
+    <div class="release-box">
+      <strong id="release-title">최신 릴리즈 정보를 불러오는 중…</strong>
+      <pre id="release-notes" class="release-notes">GitHub Releases에서 최신 버전 정보를 조회합니다.</pre>
+    </div>
+
+    <footer>
+      SourceTleem (소스틀림)은 Atlassian의 공식 SourceTree 제품이 아닌 독립 오픈소스 Git 클라이언트입니다.
+    </footer>
+  </div>
+
+  <script>
+    (async () => {
+      const repo = 'cruel-32/sourcetleem';
+      const pill = document.getElementById('version-pill');
+      const meta = document.getElementById('release-meta');
+      const title = document.getElementById('release-title');
+      const notes = document.getElementById('release-notes');
+      const btnSetup = document.getElementById('btn-setup');
+      const btnPortable = document.getElementById('btn-portable');
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!res.ok) throw new Error('아직 게시된 GitHub Release가 없거나 API 조회가 제한되었습니다.');
+        const data = await res.json();
+        const tag = data.tag_name || 'latest';
+        const date = data.published_at ? new Date(data.published_at).toLocaleDateString('ko-KR') : '';
+        pill.textContent = `최신 버전 ${tag} · Windows 64-bit`;
+        meta.textContent = `${tag}${date ? ' (' + date + ' 배포)' : ''} · Windows 10 / 11 (x64) · Git for Windows 필요`;
+        title.textContent = `${data.name || tag}${date ? ' — ' + date : ''}`;
+        notes.textContent = (data.body || '릴리즈 노트가 등록되지 않았습니다.').trim();
+        const assets = Array.isArray(data.assets) ? data.assets : [];
+        const setupAsset = assets.find(a => /setup.*\.exe$/i.test(a.name));
+        const portableAsset = assets.find(a => /portable.*\.exe$/i.test(a.name));
+        if (setupAsset?.browser_download_url) btnSetup.href = setupAsset.browser_download_url;
+        if (portableAsset?.browser_download_url) btnPortable.href = portableAsset.browser_download_url;
+      } catch (err) {
+        pill.textContent = 'Windows 64-bit · GitHub Releases';
+        title.textContent = 'GitHub Releases에서 최신 버전을 확인하세요';
+        notes.textContent = err.message;
+        btnSetup.href = `https://github.com/${repo}/releases/latest`;
+        btnPortable.href = `https://github.com/${repo}/releases/latest`;
+      }
+    })();
+  </script>
+</body>
+</html>

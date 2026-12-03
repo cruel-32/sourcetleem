@@ -197,7 +197,7 @@
   ST.openPullRequest = openPullRequest;
 
   // =========================================================================
-  // 5. New Tab (+) Bookmarks & Remote Workspace Hub
+  // 5. SourceTree-Style New Tab Workspace (Local | Remote | Clone | Create | Add)
   // =========================================================================
   const mainEl = document.querySelector('main');
   const hubSection = el('section');
@@ -208,22 +208,46 @@
   let hubTab = 'local';
   let hubGroupFilter = '';
   let hubSearch = '';
+  let hubSort = 'name';
   let remoteReposCache = [];
   let selectedAccountId = '';
+  let cloneDraftUrl = '';
+  let cloneDraftName = '';
 
-  function openHub(initialTab = 'local') {
+  function inferRepoName(raw) {
+    const cleaned = String(raw || '').trim().replace(/[\\/]+$/, '').replace(/\.git$/i, '');
+    const parts = cleaned.split(/[\\/:]/).filter(Boolean);
+    return parts.pop() || '';
+  }
+
+  async function registerBookmark(repoPath, name, group) {
+    const cleanPath = String(repoPath || '').trim();
+    if (!cleanPath) return;
+    const exists = state.appBookmarks.some(b => b.path.toLowerCase() === cleanPath.toLowerCase());
+    if (exists) return;
+    const next = [...state.appBookmarks, { path: cleanPath, name: name || inferRepoName(cleanPath), group: group || state.bookmarkGroups[0] || '기본' }];
+    try {
+      const res = await api('bookmarks', { bookmarks: next }, 'POST');
+      state.appBookmarks = res.bookmarks;
+    } catch {}
+  }
+
+  function enterHubMode(initialTab = 'local') {
     hubTab = initialTab;
+    document.body.classList.add('hub-mode');
     $('empty').hidden = true;
     $('status-view').hidden = true;
     $('history-view').hidden = true;
     hubSection.hidden = false;
-    void hydrateAppStore().then(renderHub);
+    renderHub();
+    if (state.token) void hydrateAppStore().then(() => { if (!hubSection.hidden) renderHub(); });
   }
 
-  function closeHub() {
+  function exitHubMode() {
+    document.body.classList.remove('hub-mode');
     hubSection.hidden = true;
     if (state.repo) showView(state.view || 'status');
-    else $('empty').hidden = false;
+    else enterHubMode('local');
   }
 
   // Ensure '+' New Tab button stays appended in #tabs
@@ -232,9 +256,9 @@
     if (!tabs) return;
     let plus = $('new-tab-btn');
     if (!plus) {
-      plus = button('+', () => openHub('local'), 'new-tab-btn');
+      plus = button('+', () => enterHubMode('local'), 'new-tab-btn');
       plus.id = 'new-tab-btn';
-      plus.title = '새 탭 (로컬 북마크 / 원격 저장소 / 복제 / 생성)';
+      plus.title = '새 탭 (로컬 / 원격 / 복제 / 생성 / 추가)';
     }
     tabs.append(plus);
   }
@@ -246,90 +270,157 @@
     ensureNewTabButton();
   }
 
-  // Hide hub when a repo is opened
+  // Automatically show unified Local Repositories hub whenever 0 repos are active (startup & after closing last tab)
+  const emptyEl = $('empty');
+  if (emptyEl) {
+    new MutationObserver(() => {
+      if (!emptyEl.hidden && !state.repo) enterHubMode('local');
+    }).observe(emptyEl, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  // Show default Local Repositories screen immediately if no saved tabs exist (zero flash of legacy #empty)
+  let hasSavedTabs = false;
+  try { hasSavedTabs = JSON.parse(localStorage.getItem('sourcetree-node.repositories') || '[]').length > 0; } catch {}
+  if (!hasSavedTabs && !new URL(location.href).searchParams.get('repo')) {
+    enterHubMode('local');
+  } else {
+    setTimeout(() => {
+      if (!state.repo && !state.busy && hubSection.hidden) enterHubMode('local');
+    }, 350);
+  }
+
+  // Exit hub mode when any repo is opened or view switched
   const origShowView = ST.showView;
-  ST.showView = view => { hubSection.hidden = true; origShowView(view); };
-  document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => { hubSection.hidden = true; }));
+  ST.showView = view => {
+    if (state.repo) {
+      document.body.classList.remove('hub-mode');
+      hubSection.hidden = true;
+    }
+    origShowView(view);
+  };
+  document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
+    if (state.repo) {
+      document.body.classList.remove('hub-mode');
+      hubSection.hidden = true;
+    }
+  }));
+  $('tabs')?.addEventListener('click', event => {
+    if (event.target.closest('.tab') && state.repo) {
+      document.body.classList.remove('hub-mode');
+      hubSection.hidden = true;
+    }
+  });
 
   function renderHub() {
     hubSection.replaceChildren();
-    const nav = el('div', undefined, 'hub-nav');
-    for (const [id, label] of [['local', '로컬 북마크'], ['remote', '원격 저장소'], ['clone', '복제 (Clone)'], ['create', '새 저장소 (Create)']]) {
-      const b = button(label, () => { hubTab = id; renderHub(); }, 'hub-tab' + (hubTab === id ? ' active' : ''));
+    const nav = el('div', undefined, 'hub-nav st-newtab-nav');
+    const tabsDef = [
+      ['local', '로컬 저장소'],
+      ['remote', '원격 저장소'],
+      ['clone', '복제 (Clone)'],
+      ['create', '생성 (Create)'],
+      ['add', '추가 (Add)']
+    ];
+    for (const [id, label] of tabsDef) {
+      const b = button(label, () => { hubTab = id; renderHub(); }, 'hub-tab st-newtab-tab' + (hubTab === id ? ' active' : ''));
       nav.append(b);
     }
-    nav.append(button('닫기 ×', closeHub, 'hub-close'));
+    if (state.repo) nav.append(button('저장소로 돌아가기 ×', exitHubMode, 'hub-close'));
 
     const body = el('div', undefined, 'hub-body');
     if (hubTab === 'local') renderHubLocal(body);
     else if (hubTab === 'remote') renderHubRemote(body);
     else if (hubTab === 'clone') renderHubClone(body);
-    else renderHubCreate(body);
+    else if (hubTab === 'create') renderHubCreate(body);
+    else renderHubAdd(body);
 
     hubSection.append(nav, body);
   }
 
   function renderHubLocal(body) {
     const bar = el('div', undefined, 'hub-bar');
-    const search = el('input'); search.type = 'search'; search.placeholder = '북마크 이름 또는 경로 검색…'; search.value = hubSearch;
+    const search = el('input'); search.type = 'search'; search.placeholder = '로컬 저장소 검색…'; search.value = hubSearch;
     search.oninput = () => { hubSearch = search.value; renderHub(); };
 
     const groupSel = el('select');
-    const allOpt = el('option', '모든 그룹'); allOpt.value = ''; groupSel.append(allOpt);
+    const allOpt = el('option', '모든 폴더'); allOpt.value = ''; groupSel.append(allOpt);
     for (const g of state.bookmarkGroups) { const o = el('option', g); o.value = g; groupSel.append(o); }
     groupSel.value = hubGroupFilter;
     groupSel.onchange = () => { hubGroupFilter = groupSel.value; renderHub(); };
 
-    const addGroupBtn = button('+ 그룹 추가', () => {
-      dialog('북마크 그룹 추가', '새 그룹 이름을 입력하세요.', [{ name: 'group', label: '그룹 이름', required: true }], async v => {
+    const sortSel = el('select');
+    for (const [v, l] of [['name', '이름순'], ['path', '경로순']]) { const o = el('option', l); o.value = v; sortSel.append(o); }
+    sortSel.value = hubSort;
+    sortSel.onchange = () => { hubSort = sortSel.value; renderHub(); };
+
+    const addGroupBtn = button('+ 새 폴더', () => {
+      dialog('새 북마크 폴더', '저장소를 분류할 새 폴더 이름을 입력하세요.', [{ name: 'group', label: '폴더 이름', required: true }], async v => {
         const res = await api('bookmarks', { bookmarkGroups: [...state.bookmarkGroups, v.group] }, 'POST');
         state.bookmarkGroups = res.bookmarkGroups;
         renderHub();
       }, '추가', true);
     });
 
-    const addRepoBtn = button('+ 로컬 저장소 추가', () => {
-      dialog('북마크에 저장소 추가', '기존 로컬 Git 저장소를 북마크에 등록합니다.', [
-        { name: 'path', label: '저장소 폴더 경로', required: true, folder: true },
-        { name: 'name', label: '표시 이름 (비워두면 폴더 이름)' },
-        { name: 'group', label: '그룹', options: state.bookmarkGroups }
-      ], async v => {
-        const next = [...state.appBookmarks, { path: v.path, name: v.name, group: v.group }];
-        const res = await api('bookmarks', { bookmarks: next }, 'POST');
-        state.appBookmarks = res.bookmarks;
-        renderHub();
-      }, '북마크 추가', true);
-    }, 'primary');
-
-    bar.append(search, groupSel, addGroupBtn, addRepoBtn);
+    bar.append(search, groupSel, sortSel, addGroupBtn);
     body.append(bar);
 
-    const grid = el('div', undefined, 'hub-grid');
-    const filtered = state.appBookmarks.filter(b =>
-      (!hubGroupFilter || b.group === hubGroupFilter) &&
-      (!hubSearch || b.name.toLowerCase().includes(hubSearch.toLowerCase()) || b.path.toLowerCase().includes(hubSearch.toLowerCase()))
-    );
+    const filtered = state.appBookmarks
+      .filter(b =>
+        (!hubGroupFilter || b.group === hubGroupFilter) &&
+        (!hubSearch || b.name.toLowerCase().includes(hubSearch.toLowerCase()) || b.path.toLowerCase().includes(hubSearch.toLowerCase()))
+      )
+      .sort((a, b) => (hubSort === 'path' ? a.path.localeCompare(b.path) : a.name.localeCompare(b.name)));
+
     if (!filtered.length) {
-      grid.append(el('div', '등록된 북마크가 없습니다. "+ 로컬 저장소 추가"로 저장소를 그룹별로 관리해 보세요.', 'placeholder'));
-    } else {
-      for (const bm of filtered) {
-        const card = el('div', undefined, 'hub-card');
-        const top = el('div', undefined, 'hub-card-top');
-        top.append(el('strong', bm.name), el('span', bm.group, 'ref-badge'));
-        const pathEl = el('div', bm.path, 'hub-card-path');
-        const actions = el('div', undefined, 'hub-card-actions');
-        actions.append(
-          button('열기', () => { hubSection.hidden = true; void run('저장소 열기', () => openRepo(bm.path)); }, 'primary'),
-          button('제거', async () => {
-            const next = state.appBookmarks.filter(x => x.id !== bm.id);
-            const res = await api('bookmarks', { bookmarks: next }, 'POST');
-            state.appBookmarks = res.bookmarks;
-            renderHub();
-          })
-        );
-        card.append(top, pathEl, actions);
-        grid.append(card);
-      }
+      const hero = el('div', undefined, 'st-empty-hero');
+      const heroImg = el('img', undefined, 'empty-app-icon'); heroImg.src = '/icon.svg'; heroImg.alt = 'SourceTleem';
+      const title = el('h2', '저장소에서 시작하세요');
+      const desc = el('p', '원격 저장소를 복제(Clone)하거나, 새 Git 저장소를 생성(Create)하거나, 기존 로컬 저장소를 추가(Add)할 수 있습니다.');
+      const cta = el('div', undefined, 'st-empty-actions');
+      cta.append(
+        button('복제 (Clone)', () => { hubTab = 'clone'; renderHub(); }, 'primary'),
+        button('새 저장소 생성 (Create)', () => { hubTab = 'create'; renderHub(); }),
+        button('기존 저장소 추가 (Add)', () => { hubTab = 'add'; renderHub(); }),
+        button('원격 저장소 (Remote)', () => { hubTab = 'remote'; renderHub(); })
+      );
+      hero.append(heroImg, title, desc, cta);
+      body.append(hero);
+      return;
+    }
+
+    const headerBanner = el('div', undefined, 'st-local-banner');
+    const bannerImg = el('img', undefined, 'st-banner-icon'); bannerImg.src = '/icon.svg'; bannerImg.alt = 'SourceTleem';
+    const bannerText = el('div');
+    bannerText.append(el('strong', '저장소에서 시작하세요'), el('span', '등록된 로컬 저장소를 선택하거나 상단 탭에서 복제·생성·추가하세요.'));
+    headerBanner.append(bannerImg, bannerText);
+    body.append(headerBanner);
+
+    const grid = el('div', undefined, 'hub-grid');
+    for (const bm of filtered) {
+      const card = el('div', undefined, 'hub-card');
+      const top = el('div', undefined, 'hub-card-top');
+      top.append(el('strong', bm.name), el('span', bm.group, 'ref-badge'));
+      const pathEl = el('div', bm.path, 'hub-card-path');
+      const actions = el('div', undefined, 'hub-card-actions');
+      actions.append(
+        button('열기', () => {
+          document.body.classList.remove('hub-mode');
+          hubSection.hidden = true;
+          void run('저장소 열기', () => openRepo(bm.path));
+        }, 'primary'),
+        button('제거', async () => {
+          const next = state.appBookmarks.filter(x => x.id !== bm.id);
+          const res = await api('bookmarks', { bookmarks: next }, 'POST');
+          state.appBookmarks = res.bookmarks;
+          renderHub();
+        })
+      );
+      card.ondblclick = () => {
+        document.body.classList.remove('hub-mode');
+        hubSection.hidden = true;
+        void run('저장소 열기', () => openRepo(bm.path));
+      };
+      card.append(top, pathEl, actions);
+      grid.append(card);
     }
     body.append(grid);
   }
@@ -338,7 +429,7 @@
     const bar = el('div', undefined, 'hub-bar');
     const accSel = el('select');
     if (!state.hostingAccounts.length) {
-      const o = el('option', '(호스팅 계정 없음)'); o.value = ''; accSel.append(o);
+      const o = el('option', '(등록된 호스팅 계정 없음)'); o.value = ''; accSel.append(o);
     } else {
       for (const a of state.hostingAccounts) {
         const o = el('option', `${a.provider.toUpperCase()} · ${a.username}`); o.value = a.id; accSel.append(o);
@@ -349,20 +440,31 @@
     accSel.onchange = () => { selectedAccountId = accSel.value; };
 
     const qInput = el('input'); qInput.type = 'search'; qInput.placeholder = '원격 저장소 검색…';
-    const loadBtn = button('목록 불러오기', async () => {
-      if (!selectedAccountId) { notice(new Error('먼저 호스팅 계정을 등록하세요.')); return; }
+    const loadBtn = button('새로고침', async () => {
+      if (!selectedAccountId) { notice(new Error('먼저 호스팅 계정을 추가하세요.')); return; }
       try {
         remoteReposCache = await api('hosting-repos', { accountId: selectedAccountId, q: qInput.value });
         renderHub();
       } catch (err) { notice(err); }
     }, 'primary');
-    const manageBtn = button('계정 관리…', () => void openHostingAccountsDialog());
+    const manageBtn = button('+ 계정 추가 / 관리', () => void openHostingAccountsDialog());
     bar.append(accSel, qInput, loadBtn, manageBtn);
     body.append(bar);
 
+    if (!state.hostingAccounts.length) {
+      const hero = el('div', undefined, 'st-empty-hero');
+      hero.append(
+        el('h2', '연결된 호스팅 계정이 없습니다'),
+        el('p', 'GitHub, GitLab 또는 Bitbucket 계정을 추가하면 원격 저장소 목록을 바로 검색하고 복제할 수 있습니다.'),
+        button('호스팅 계정 추가', () => void openHostingAccountsDialog(), 'primary')
+      );
+      body.append(hero);
+      return;
+    }
+
     const grid = el('div', undefined, 'hub-grid');
     if (!remoteReposCache.length) {
-      grid.append(el('div', '호스팅 계정을 선택하고 "목록 불러오기"를 클릭하세요.', 'placeholder'));
+      grid.append(el('div', '상단의 "새로고침" 버튼을 눌러 원격 저장소 목록을 불러오세요.', 'placeholder'));
     } else {
       for (const r of remoteReposCache) {
         const card = el('div', undefined, 'hub-card');
@@ -371,14 +473,11 @@
         const desc = el('div', r.description || r.cloneUrl, 'hub-card-path');
         const actions = el('div', undefined, 'hub-card-actions');
         actions.append(
-          button('복제 (Clone)', () => {
-            dialog('원격 저장소 복제', r.cloneUrl, [
-              { name: 'repo', label: '대상 폴더 경로', required: true, folder: true }
-            ], async v => {
-              await ST.runStreamingJob({ kind: 'clone', url: r.cloneUrl, repo: v.repo });
-              hubSection.hidden = true;
-              await openRepo(v.repo);
-            }, '복제 시작', true);
+          button('클론 (Clone)', () => {
+            cloneDraftUrl = r.cloneUrl;
+            cloneDraftName = inferRepoName(r.name);
+            hubTab = 'clone';
+            renderHub();
           }, 'primary'),
           ...(r.webUrl ? [button('웹에서 보기', () => {
             if (window.electronAPI?.openExternalUrl) void window.electronAPI.openExternalUrl(r.webUrl);
@@ -392,51 +491,271 @@
     body.append(grid);
   }
 
+  function makeGroupSelect() {
+    const sel = el('select');
+    for (const g of state.bookmarkGroups) { const o = el('option', g); o.value = g; sel.append(o); }
+    return sel;
+  }
+
   function renderHubClone(body) {
-    const form = el('div', undefined, 'hub-form');
-    const urlInp = el('input'); urlInp.placeholder = 'https://github.com/user/repo.git';
-    const dirInp = el('input'); dirInp.placeholder = 'C:\\Projects\\my-repo';
+    const form = el('div', undefined, 'hub-form st-form');
+    form.append(el('h3', '저장소 복제 (Clone)'));
+    const urlInp = el('input'); urlInp.placeholder = 'https://github.com/user/repository.git 또는 git@github.com:user/repository.git'; urlInp.value = cloneDraftUrl;
+    const dirInp = el('input'); dirInp.placeholder = 'C:\\Projects\\repository';
+    const nameInp = el('input'); nameInp.placeholder = '저장소 표시 이름'; nameInp.value = cloneDraftName;
+    const groupSel = makeGroupSelect();
+
+    urlInp.oninput = () => {
+      cloneDraftUrl = urlInp.value;
+      const guessed = inferRepoName(urlInp.value);
+      if (guessed && !nameInp.dataset.edited) nameInp.value = guessed;
+    };
+    nameInp.oninput = () => { nameInp.dataset.edited = '1'; cloneDraftName = nameInp.value; };
+
     const dirRow = el('div', undefined, 'field-inline');
     dirRow.append(dirInp);
     if (window.electronAPI?.pickFolder) {
-      dirRow.append(button('찾아보기', async () => {
+      dirRow.append(button('탐색', async () => {
         const p = await window.electronAPI.pickFolder();
-        if (p) dirInp.value = p;
+        if (p) {
+          const guessed = nameInp.value.trim() || inferRepoName(urlInp.value);
+          dirInp.value = guessed && !p.toLowerCase().endsWith(guessed.toLowerCase()) ? `${p}\\${guessed}` : p;
+        }
       }));
     }
-    const submit = button('복제 시작', async () => {
-      if (!urlInp.value.trim() || !dirInp.value.trim()) { notice(new Error('URL과 대상 폴더를 입력하세요.')); return; }
+
+    const adv = el('details', undefined, 'st-advanced');
+    adv.append(el('summary', '고급 옵션'));
+    const branchInp = el('input'); branchInp.placeholder = '체크아웃 브랜치 (비워두면 원격 기본 브랜치)';
+    const subLabel = el('label', undefined, 'st-check-row');
+    const subBox = el('input'); subBox.type = 'checkbox'; subBox.checked = false;
+    subLabel.append(subBox, document.createTextNode(' 서브모듈 재귀 복제 (--recurse-submodules)'));
+    adv.append(el('label', '체크아웃 브랜치'), branchInp, subLabel);
+
+    const actions = el('div', undefined, 'st-form-actions');
+    const submit = button('클론', async () => {
+      const url = urlInp.value.trim(), dest = dirInp.value.trim();
+      if (!url || !dest) { notice(new Error('원본 경로(URL)와 목적지 경로를 입력하세요.')); return; }
       try {
-        await ST.runStreamingJob({ kind: 'clone', url: urlInp.value.trim(), repo: dirInp.value.trim() });
+        await ST.runStreamingJob({ kind: 'clone', url, repo: dest, branch: branchInp.value.trim(), recurseSubmodules: subBox.checked });
+        await registerBookmark(dest, nameInp.value.trim() || inferRepoName(url), groupSel.value);
+        cloneDraftUrl = ''; cloneDraftName = '';
+        document.body.classList.remove('hub-mode');
         hubSection.hidden = true;
-        await openRepo(dirInp.value.trim());
+        await openRepo(dest);
       } catch (err) { notice(err); }
     }, 'primary');
-    form.append(el('label', '원격 저장소 URL'), urlInp, el('label', '대상 폴더 경로'), dirRow, submit);
+    actions.append(submit);
+
+    form.append(
+      el('label', '원본 경로 / URL'), urlInp,
+      el('label', '목적지 경로'), dirRow,
+      el('label', '이름'), nameInp,
+      el('label', '로컬 폴더 (북마크 그룹)'), groupSel,
+      adv,
+      actions
+    );
     body.append(form);
   }
 
   function renderHubCreate(body) {
-    const form = el('div', undefined, 'hub-form');
-    const dirInp = el('input'); dirInp.placeholder = 'C:\\Projects\\new-repo';
+    const form = el('div', undefined, 'hub-form st-form');
+    form.append(el('h3', '새 로컬 저장소 생성 (Create)'));
+    const dirInp = el('input'); dirInp.placeholder = 'C:\\Projects\\new-repository';
+    const nameInp = el('input'); nameInp.placeholder = '저장소 표시 이름';
+    const typeSel = el('select');
+    const gitOpt = el('option', 'Git'); gitOpt.value = 'git'; typeSel.append(gitOpt);
+    typeSel.disabled = true;
+    const groupSel = makeGroupSelect();
+
+    dirInp.oninput = () => {
+      const guessed = inferRepoName(dirInp.value);
+      if (guessed && !nameInp.dataset.edited) nameInp.value = guessed;
+    };
+    nameInp.oninput = () => { nameInp.dataset.edited = '1'; };
+
     const dirRow = el('div', undefined, 'field-inline');
     dirRow.append(dirInp);
     if (window.electronAPI?.pickFolder) {
-      dirRow.append(button('찾아보기', async () => {
+      dirRow.append(button('탐색', async () => {
         const p = await window.electronAPI.pickFolder();
-        if (p) dirInp.value = p;
+        if (p) {
+          dirInp.value = p;
+          if (!nameInp.dataset.edited) nameInp.value = inferRepoName(p);
+        }
       }));
     }
-    const submit = button('새 저장소 생성', async () => {
-      if (!dirInp.value.trim()) { notice(new Error('대상 폴더를 입력하세요.')); return; }
+
+    const actions = el('div', undefined, 'st-form-actions');
+    const submit = button('생성', async () => {
+      const dest = dirInp.value.trim();
+      if (!dest) { notice(new Error('목적지 경로를 입력하세요.')); return; }
       await run('새 저장소 생성', async () => {
-        await api('init', { repo: dirInp.value.trim() }, 'POST');
+        await api('init', { repo: dest }, 'POST');
+        await registerBookmark(dest, nameInp.value.trim() || inferRepoName(dest), groupSel.value);
+        document.body.classList.remove('hub-mode');
         hubSection.hidden = true;
-        await openRepo(dirInp.value.trim());
+        await openRepo(dest);
       });
     }, 'primary');
-    form.append(el('label', '새 저장소 폴더 경로'), dirRow, submit);
+    actions.append(submit);
+
+    form.append(
+      el('label', '목적지 경로'), dirRow,
+      el('label', '이름'), nameInp,
+      el('label', '유형'), typeSel,
+      el('label', '로컬 폴더 (북마크 그룹)'), groupSel,
+      actions
+    );
     body.append(form);
+  }
+
+  function renderHubAdd(body) {
+    const form = el('div', undefined, 'hub-form st-form');
+    form.append(el('h3', '기존 로컬 저장소 추가 (Add)'));
+    const dirInp = el('input'); dirInp.placeholder = 'C:\\Projects\\existing-git-repo';
+    const nameInp = el('input'); nameInp.placeholder = '저장소 표시 이름';
+    const groupSel = makeGroupSelect();
+
+    dirInp.oninput = () => {
+      const guessed = inferRepoName(dirInp.value);
+      if (guessed && !nameInp.dataset.edited) nameInp.value = guessed;
+    };
+    nameInp.oninput = () => { nameInp.dataset.edited = '1'; };
+
+    const dirRow = el('div', undefined, 'field-inline');
+    dirRow.append(dirInp);
+    if (window.electronAPI?.pickFolder) {
+      dirRow.append(button('탐색', async () => {
+        const p = await window.electronAPI.pickFolder();
+        if (p) {
+          dirInp.value = p;
+          if (!nameInp.dataset.edited) nameInp.value = inferRepoName(p);
+        }
+      }));
+    }
+
+    const actions = el('div', undefined, 'st-form-actions');
+    const submit = button('추가', async () => {
+      const dest = dirInp.value.trim();
+      if (!dest) { notice(new Error('작업 복사 경로를 입력하세요.')); return; }
+      await run('저장소 추가', async () => {
+        await openRepo(dest);
+        await registerBookmark(state.repo || dest, nameInp.value.trim() || inferRepoName(dest), groupSel.value);
+        document.body.classList.remove('hub-mode');
+        hubSection.hidden = true;
+      });
+    }, 'primary');
+    actions.append(submit);
+
+    form.append(
+      el('label', '작업 복사 경로'), dirRow,
+      el('label', '이름'), nameInp,
+      el('label', '로컬 폴더 (북마크 그룹)'), groupSel,
+      actions
+    );
+    body.append(form);
+  }
+
+  // =========================================================================
+  // 5.5 GitHub Releases Auto-Updater (electron-updater)
+  // =========================================================================
+  let latestUpdateState = { state: 'idle' };
+  let updateDialogElements = null;
+
+  function ensureFooterUpdatePill(version) {
+    const footer = document.querySelector('footer');
+    if (!footer) return;
+    let pill = $('update-pill');
+    if (!pill) {
+      pill = button('', () => void openCheckUpdateDialog(false), 'update-pill');
+      pill.id = 'update-pill';
+      $('engine-label')?.before(pill);
+    }
+    pill.textContent = `⬆ 새 버전 v${version} 업데이트`;
+    pill.hidden = false;
+  }
+
+  function renderUpdateDialogState(payload) {
+    latestUpdateState = payload || latestUpdateState;
+    if (payload?.state === 'available' || payload?.state === 'downloaded') {
+      ensureFooterUpdatePill(payload.version);
+    }
+    if (!updateDialogElements || !$('action-dialog').open) return;
+    const { statusText, progressEl, actionRow } = updateDialogElements;
+    actionRow.replaceChildren();
+    progressEl.hidden = true;
+    $('dialog-error').textContent = '';
+
+    if (payload.state === 'checking') {
+      statusText.textContent = 'GitHub Releases에서 최신 버전을 확인하는 중…';
+    } else if (payload.state === 'up-to-date') {
+      statusText.textContent = `현재 최신 버전(v${payload.currentVersion || ''})을 사용 중입니다.`;
+    } else if (payload.state === 'available') {
+      statusText.textContent = `새 버전 v${payload.version}이(가) 출시되었습니다! (현재: v${payload.currentVersion || ''})`;
+      actionRow.append(button('지금 다운로드', async () => {
+        try { await window.electronAPI.downloadUpdate(); } catch (err) { $('dialog-error').textContent = err.message; }
+      }, 'primary'));
+      if (payload.releasesUrl) {
+        actionRow.append(button('릴리즈 노트 보기', () => void window.electronAPI?.openExternalUrl?.(payload.releasesUrl)));
+      }
+    } else if (payload.state === 'downloading') {
+      statusText.textContent = `업데이트 다운로드 중… ${payload.percent || 0}%`;
+      progressEl.hidden = false;
+      progressEl.value = payload.percent || 0;
+    } else if (payload.state === 'downloaded') {
+      statusText.textContent = `v${payload.version} 다운로드 완료! 재시작하면 자동으로 설치됩니다.`;
+      actionRow.append(button('재시작 및 설치', async () => {
+        try { await window.electronAPI.installUpdate(); } catch (err) { $('dialog-error').textContent = err.message; }
+      }, 'primary'));
+    } else if (payload.state === 'dev-mode') {
+      statusText.textContent = payload.message || '설치 버전(Setup.exe)에서 자동 업데이트가 동작합니다.';
+      if (payload.releasesUrl) {
+        actionRow.append(button('GitHub Releases 열기', () => void window.electronAPI?.openExternalUrl?.(payload.releasesUrl), 'primary'));
+      }
+    } else if (payload.state === 'error') {
+      statusText.textContent = '업데이트 확인 중 오류가 발생했습니다.';
+      $('dialog-error').textContent = payload.message || '';
+      if (payload.releasesUrl) {
+        actionRow.append(button('GitHub Releases에서 직접 받기', () => void window.electronAPI?.openExternalUrl?.(payload.releasesUrl)));
+      }
+    }
+  }
+
+  window.electronAPI?.onUpdateStatus?.(renderUpdateDialogState);
+
+  async function openCheckUpdateDialog(triggerCheck = true) {
+    let info = { name: 'SourceTleem', version: '0.1.0', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
+    try { info = await api('app-version'); } catch {}
+    dialog(
+      '업데이트 확인 (GitHub Releases)',
+      `현재 버전: v${info.version}\nGitHub Releases(cruel-32/sourcetleem)에서 새 버전을 확인하고 자동 설치합니다.`,
+      [],
+      () => {},
+      '닫기',
+      true
+    );
+    const statusText = el('div', '업데이트 상태를 준비 중…', 'update-status-text');
+    const progressEl = el('progress', undefined, 'update-progress');
+    progressEl.max = 100; progressEl.value = 0; progressEl.hidden = true;
+    const actionRow = el('div', undefined, 'update-action-row');
+    $('dialog-fields').append(statusText, progressEl, actionRow);
+    updateDialogElements = { statusText, progressEl, actionRow };
+
+    if (!window.electronAPI?.checkForUpdates) {
+      renderUpdateDialogState({ state: 'dev-mode', currentVersion: info.version, releasesUrl: info.releasesUrl, message: '웹 브라우저 모드에서는 자동 업데이트를 지원하지 않습니다. 데스크톱 설치 버전을 사용하세요.' });
+      return;
+    }
+    if (!triggerCheck && ['available', 'downloading', 'downloaded'].includes(latestUpdateState.state)) {
+      renderUpdateDialogState(latestUpdateState);
+      return;
+    }
+    renderUpdateDialogState({ state: 'checking', currentVersion: info.version });
+    try {
+      await window.electronAPI.checkForUpdates();
+    } catch (err) {
+      renderUpdateDialogState({ state: 'error', message: err.message, releasesUrl: info.releasesUrl });
+    }
   }
 
   // =========================================================================
@@ -448,6 +767,7 @@
     if (name === 'custom-actions') { void openCustomActionsDialog(); return; }
     if (name === 'hosting') { void openHostingAccountsDialog(); return; }
     if (name === 'pr') { void openPullRequest(); return; }
+    if (name === 'check-update') { void openCheckUpdateDialog(); return; }
     origCommand(name);
   });
 
