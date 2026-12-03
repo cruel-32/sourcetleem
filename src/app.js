@@ -75,6 +75,9 @@ function createApp() {
   for (const name of ["branches", "remotes", "tags", "stashes"]) app.get("/api/" + name, route(req => git[name](repo(req))));
   app.get("/api/config", route(req => git.getConfig(repo(req))));
   app.post("/api/config", route(req => git.setConfig(repo(req),req.body)));
+  app.get("/api/external-tools", route(req => git.externalTools(repo(req))));
+  app.post("/api/external-tools", route(req => git.setExternalTools(repo(req),req.body)));
+  app.post("/api/open-tool", route(req => git.openExternalTool(repo(req),req.body)));
   app.get("/api/gitflow", route(req => git.gitFlowInfo(repo(req))));
   app.post("/api/gitflow/config", route(req => git.configureGitFlow(repo(req),req.body)));
   app.post("/api/gitflow", route(req => git.gitFlow(repo(req),req.body)));

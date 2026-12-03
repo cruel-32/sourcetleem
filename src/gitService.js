@@ -1,9 +1,10 @@
 'use strict';
 
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const queues = new Map();
+const externalToolNames = new Set(['bc','bc3','vimdiff','nvimdiff','meld','kdiff3','tkdiff','xxdiff','opendiff','p4merge','araxis','winmerge','tortoisemerge','codecompare','kompare','diffuse','ecmerge','emerge']);
 
 function value(input, label = 'value') {
   if (typeof input !== 'string' || !input.trim() || input.includes('\0') || input.startsWith('-')) throw new Error(`Invalid ${label}`);
@@ -262,6 +263,29 @@ const api = {
   getConfig: dir => read(dir, async root => {
     const get = async key => { try { return (await run(root, ['config', '--get', key])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
     return { name: await get('user.name'), email: await get('user.email') };
+  }),
+  externalTools: dir => read(dir, async root => {
+    const get = async key => { try { return (await run(root, ['config', '--get', key])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
+    return { diffTool: await get('diff.tool'), mergeTool: await get('merge.tool'), available: [...externalToolNames] };
+  }),
+  setExternalTools: (dir, { diffTool = '', mergeTool = '' } = {}) => mutate(dir, async root => {
+    for (const [label, tool] of Object.entries({ diffTool, mergeTool })) {
+      if (typeof tool !== 'string' || (tool && !/^[a-zA-Z0-9_.-]{1,80}$/.test(tool))) throw new Error(`Unsupported ${label}`);
+      const key = label === 'diffTool' ? 'diff.tool' : 'merge.tool';
+      if (tool) await run(root, ['config', '--local', key, tool]);
+      else { try { await run(root, ['config', '--local', '--unset-all', key]); } catch (error) { if (error.code !== 5 && error.code !== 1) throw error; } }
+    }
+    return api.externalTools(root);
+  }),
+  openExternalTool: (dir, { kind, path: file, staged = false } = {}) => read(dir, async root => {
+    if (!['diff', 'merge'].includes(kind)) throw new Error('Select diff or merge tool');
+    boolean(staged, 'staged'); files([file]);
+    const config = await api.externalTools(root);
+    if (!(kind === 'diff' ? config.diffTool : config.mergeTool)) throw new Error(`Configure a ${kind} tool in external tools settings first`);
+    const args = ['-c', 'core.quotepath=false', kind === 'diff' ? 'difftool' : 'mergetool', '--no-prompt', ...(kind === 'diff' && staged ? ['--cached'] : []), '--', ...files([file])];
+    const child = spawn(process.env.GIT_EXECUTABLE || 'git', args, { cwd: root, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    child.on('error', () => {}); child.unref();
+    return { started: true };
   }),
   gitFlowInfo: dir => read(dir, async root => {
     const get = async key => { try { return (await run(root, ['config', '--get', `gitflow.${key}`])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };

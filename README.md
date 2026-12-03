@@ -1,4 +1,4 @@
-﻿# SourceTree Node
+﻿# SourceTleem
 
 SourceTree 3.4.33의 Git DLL과 분리형 스테이징 UI를 REA로 분석해 만든 독립 Node.js/Electron Git 클라이언트입니다. Atlassian 공식 앱이 아니며 전체 기능 또는 화면의 1:1 복제가 완료된 제품은 아닙니다.
 
@@ -20,13 +20,14 @@ Electron은 127.0.0.1:4179를 사용하며 중복 앱 실행을 방지합니다.
 - 스테이지/작업 디렉터리 분리, 한글·공백 파일명, 이름 변경 및 충돌 상태
 - 파일 단위 stage/unstage, 변경 블록 단위 stage/unstage, 텍스트 diff
 - 스테이지의 변경만 커밋, amend, 실제 Git 사용자·attributes·훅 적용
-- 전체/브랜치/파일별 기록, 부모 관계 그래프, 커밋별 파일과 diff
+- 전체/브랜치/파일별 기록, 부모 관계 그래프, 200건 단위 추가 로드, 커밋별 파일과 diff
 - 브랜치 생성·전환·이름 변경·삭제, 태그, stash
 - 원격 추가·URL 수정·제거, fetch/pull 및 여러 로컬 브랜치와 태그를 한 번에 push
 - Git Flow 기준 브랜치/prefix 설정, feature/release/hotfix 시작·완료
 - merge/rebase/cherry-pick/revert 및 진행 작업 continue/abort
 - 충돌 파일 ours/theirs 선택, reset soft/mixed/hard, 추적 파일 변경 폐기
 - 저장소별 작성자 설정
+- Git에 설정한 외부 diff/merge 도구 지정 및 변경·충돌 파일에서 실행
 - 서브모듈 목록·재귀 초기화/업데이트, Git LFS 상태·추적 규칙 관리
 - fetch prune/tags, pull rebase/fast-forward-only, push force-with-lease
 - 커밋 signoff·서명·명시적 훅 건너뛰기·사용자 지정 작성자 옵션
@@ -43,9 +44,13 @@ Electron은 127.0.0.1:4179를 사용하며 중복 앱 실행을 방지합니다.
 
 서버는 loopback 바인딩, 세션 토큰, Host/Origin 검증, 열린 저장소 allowlist를 적용합니다. UI는 저장소 데이터를 HTML로 삽입하지 않으며 Electron의 Node 통합을 끄고 sandbox/context isolation을 사용합니다. Git 자체의 dubious ownership 검사를 임의로 우회하지 않습니다.
 
+## 0.6.0 이어서 구현한 동작
+
+Git에 구성한 외부 diff/merge 도구 이름을 저장소별로 선택하고, 변경 파일 또는 충돌 파일에서 실행할 수 있습니다. 도구 자체는 사용자의 Git 설치/설정에 있어야 합니다.
+
 ## 아직 원본과 같지 않은 범위
 
-호스팅 서비스 계정/OAuth UI, Mercurial/SVN, Git Flow 세부 전략/릴리스 정책 설정, 외부 diff/merge 도구 설정, 이미지 diff, 대규모 기록 완전 가상화 (현재 200건 단위 추가 로드), 인터랙티브 rebase 편집기, 사용자 지정 액션, 설치/업데이트 시스템과 원본의 모든 옵션은 미구현입니다. LFS와 서브모듈은 위에 열거한 기본 작업만 지원합니다. 원본의 모든 push 편집 옵션과 커밋 후 즉시 push는 남아 있습니다. Git Flow 시작/완료와 다중 로컬 브랜치 push의 기본 흐름은 제공하지만 원본의 모든 설정까지 구현한 것은 아닙니다. Git CLI에 설치·설정된 기능이 동작하는 것과 해당 기능의 완전한 UI 지원은 구분합니다. 원격 실제 서비스 인증과 개인 키를 이용한 커밋 서명은 이번 자동 검증에 포함하지 않았습니다.
+호스팅 서비스 계정/OAuth UI, Mercurial/SVN, Git Flow 세부 전략/릴리스 정책 설정, 이미지 diff, 대규모 기록 완전 가상화 (현재 200건 단위 추가 로드), 인터랙티브 rebase 편집기, 사용자 지정 액션, 설치/업데이트 시스템과 원본의 모든 옵션은 미구현입니다. LFS와 서브모듈은 위에 열거한 기본 작업만 지원합니다. 원본의 모든 push 편집 옵션과 커밋 후 즉시 push는 남아 있습니다. Git Flow 시작/완료와 다중 로컬 브랜치 push의 기본 흐름은 제공하지만 원본의 모든 설정까지 구현한 것은 아닙니다. Git CLI에 설치·설정된 기능이 동작하는 것과 해당 기능의 완전한 UI 지원은 구분합니다. 원격 실제 서비스 인증과 개인 키를 이용한 커밋 서명은 이번 자동 검증에 포함하지 않았습니다.
 
 세부 분석·검증·차이는 [RECONSTRUCTION.md](RECONSTRUCTION.md)에 기록합니다. 기존 [AUDIT-2026-12-02.md](AUDIT-2026-12-02.md)는 수정 전 검수 기록입니다.
 

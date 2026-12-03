@@ -33,6 +33,10 @@ test('Submodule inspection/update, optional LFS tracking and transport options',
     await assert.rejects(git.fetch(main, { prune: 'false' }));
     await assert.rejects(git.pull(main, { rebase: true, ffOnly: true }));
     await assert.rejects(git.push(main, { forceWithLease: 'false' }));
+    await git.setExternalTools(main, { diffTool: 'vimdiff', mergeTool: 'meld' });
+    assert.deepEqual(((await git.externalTools(main)).diffTool), 'vimdiff');
+    assert.equal((await git.externalTools(main)).mergeTool, 'meld');
+    await assert.rejects(git.setExternalTools(main, { diffTool: 'bad tool;cmd', mergeTool: '' }));
   } finally { await fs.rm(base, { recursive: true, force: true }); }
 });
 
