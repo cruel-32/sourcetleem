@@ -2,6 +2,11 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
+## [0.1.1] - 2026-12-03
+### Fixed
+- 상단 탭 바의 `+` 버튼 클릭 시 SourceTree와 동일하게 **`New Tab`** 탭이 실제로 추가·활성화되도록 수정 (여러 번 클릭 시 여러 개의 독립적인 `New Tab` 생성·전환·닫기 지원, 저장소 열기/복제/생성/추가 시 해당 `New Tab` 자동 치환)
+- GitHub Actions 릴리즈 워크플로우에서 `electron-builder` 동시 업로드로 릴리즈가 중복 생성되던 문제를 수정하여 단일 릴리즈에 모든 빌드 산출물(`SourceTleem-Setup.exe`, `SourceTleem-Portable.exe`, `latest.yml`, `.blockmap`)을 한 번에 게시하도록 개선
+
 ## [0.1.0] - 2026-12-03 (Initial Release)
 ### Added
 - **SourceTree 스타일 5탭 시작/새 탭 화면**: `로컬 저장소 | 원격 저장소 | 복제 (Clone) | 생성 (Create) | 추가 (Add)` 구성. 등록된 저장소가 없을 때 기본 화면으로 즉시 표시되며, 저장소 탭이 있으면 마지막 활성 탭 자동 열기

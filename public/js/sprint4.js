@@ -232,42 +232,121 @@
     } catch {}
   }
 
-  function enterHubMode(initialTab = 'local') {
-    hubTab = initialTab;
+  let newTabSeq = 0;
+  let newTabs = [];
+  let activeNewTabId = null;
+
+  function syncNewTabsInBar() {
+    const tabs = $('tabs');
+    if (!tabs) return;
+    tabsObserver.disconnect();
+    try {
+      tabs.querySelectorAll('.new-tab-wrap, #new-tab-btn').forEach(n => n.remove());
+      tabs.querySelectorAll('.tab-wrap').forEach(wrap => {
+        const repoTitle = wrap.querySelector('.tab')?.title;
+        wrap.classList.toggle('active', activeNewTabId === null && !!state.repo && repoTitle === state.repo);
+      });
+      for (const nt of newTabs) {
+        const wrap = el('div', undefined, 'tab-wrap new-tab-wrap' + (nt.id === activeNewTabId ? ' active' : ''));
+        wrap.dataset.newTabId = String(nt.id);
+        const openBtn = button('New Tab', () => activateNewTab(nt.id), 'tab');
+        openBtn.title = 'New Tab';
+        const closeBtn = button('×', e => { e.stopPropagation(); closeNewTab(nt.id); }, 'tab-close');
+        closeBtn.title = 'New Tab 닫기';
+        closeBtn.setAttribute('aria-label', 'New Tab 닫기');
+        wrap.append(openBtn, closeBtn);
+        tabs.append(wrap);
+      }
+      let plus = $('new-tab-btn');
+      if (!plus) {
+        plus = button('+', () => createNewTab('local'), 'new-tab-btn');
+        plus.id = 'new-tab-btn';
+        plus.title = 'New Tab 열기';
+      }
+      tabs.append(plus);
+    } finally {
+      tabsObserver.observe(tabs, { childList: true });
+    }
+  }
+
+  function createNewTab(initialSubTab = 'local') {
+    const nt = { id: ++newTabSeq, subTab: initialSubTab };
+    newTabs.push(nt);
+    activateNewTab(nt.id);
+  }
+
+  function activateNewTab(id) {
+    const nt = newTabs.find(t => t.id === id);
+    if (!nt) return;
+    activeNewTabId = id;
+    hubTab = nt.subTab;
     document.body.classList.add('hub-mode');
     $('empty').hidden = true;
     $('status-view').hidden = true;
     $('history-view').hidden = true;
     hubSection.hidden = false;
+    syncNewTabsInBar();
     renderHub();
-    if (state.token) void hydrateAppStore().then(() => { if (!hubSection.hidden) renderHub(); });
+    if (state.token) void hydrateAppStore().then(() => { if (activeNewTabId === id && !hubSection.hidden) renderHub(); });
+  }
+
+  function closeNewTab(id) {
+    const idx = newTabs.findIndex(t => t.id === id);
+    if (idx < 0) return;
+    newTabs.splice(idx, 1);
+    if (activeNewTabId === id) {
+      if (newTabs.length) {
+        const fallback = newTabs[Math.min(idx, newTabs.length - 1)];
+        activateNewTab(fallback.id);
+        return;
+      }
+      activeNewTabId = null;
+      if (state.repo) {
+        document.body.classList.remove('hub-mode');
+        hubSection.hidden = true;
+        showView(state.view || 'status');
+      } else {
+        createNewTab('local');
+        return;
+      }
+    }
+    syncNewTabsInBar();
+  }
+
+  function consumeActiveNewTab() {
+    if (activeNewTabId !== null) {
+      newTabs = newTabs.filter(t => t.id !== activeNewTabId);
+      activeNewTabId = null;
+    }
+    document.body.classList.remove('hub-mode');
+    hubSection.hidden = true;
+    syncNewTabsInBar();
+  }
+
+  function enterHubMode(initialTab = 'local') {
+    if (activeNewTabId !== null) {
+      const cur = newTabs.find(t => t.id === activeNewTabId);
+      if (cur) { cur.subTab = initialTab; activateNewTab(cur.id); return; }
+    }
+    createNewTab(initialTab);
   }
 
   function exitHubMode() {
-    document.body.classList.remove('hub-mode');
-    hubSection.hidden = true;
-    if (state.repo) showView(state.view || 'status');
-    else enterHubMode('local');
+    if (activeNewTabId !== null) closeNewTab(activeNewTabId);
+    else if (state.repo) {
+      document.body.classList.remove('hub-mode');
+      hubSection.hidden = true;
+      showView(state.view || 'status');
+      syncNewTabsInBar();
+    }
   }
 
-  // Ensure '+' New Tab button stays appended in #tabs
-  function ensureNewTabButton() {
-    const tabs = $('tabs');
-    if (!tabs) return;
-    let plus = $('new-tab-btn');
-    if (!plus) {
-      plus = button('+', () => enterHubMode('local'), 'new-tab-btn');
-      plus.id = 'new-tab-btn';
-      plus.title = '새 탭 (로컬 / 원격 / 복제 / 생성 / 추가)';
-    }
-    tabs.append(plus);
-  }
   const tabsObserver = new MutationObserver(() => {
-    if ($('tabs') && $('tabs').lastElementChild?.id !== 'new-tab-btn') ensureNewTabButton();
+    syncNewTabsInBar();
   });
   if ($('tabs')) {
     tabsObserver.observe($('tabs'), { childList: true });
-    ensureNewTabButton();
+    syncNewTabsInBar();
   }
 
   // Automatically show unified Local Repositories hub whenever 0 repos are active (startup & after closing last tab)
@@ -281,10 +360,10 @@
   let hasSavedTabs = false;
   try { hasSavedTabs = JSON.parse(localStorage.getItem('sourcetree-node.repositories') || '[]').length > 0; } catch {}
   if (!hasSavedTabs && !new URL(location.href).searchParams.get('repo')) {
-    enterHubMode('local');
+    createNewTab('local');
   } else {
     setTimeout(() => {
-      if (!state.repo && !state.busy && hubSection.hidden) enterHubMode('local');
+      if (!state.repo && !state.busy && hubSection.hidden) createNewTab('local');
     }, 350);
   }
 
@@ -292,26 +371,36 @@
   const origShowView = ST.showView;
   ST.showView = view => {
     if (state.repo) {
+      activeNewTabId = null;
       document.body.classList.remove('hub-mode');
       hubSection.hidden = true;
+      syncNewTabsInBar();
     }
     origShowView(view);
   };
   document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
     if (state.repo) {
+      activeNewTabId = null;
       document.body.classList.remove('hub-mode');
       hubSection.hidden = true;
+      syncNewTabsInBar();
     }
   }));
   $('tabs')?.addEventListener('click', event => {
-    if (event.target.closest('.tab') && state.repo) {
+    const repoTab = event.target.closest('.tab-wrap:not(.new-tab-wrap) .tab');
+    if (repoTab && state.repo) {
+      activeNewTabId = null;
       document.body.classList.remove('hub-mode');
       hubSection.hidden = true;
+      showView(state.view || 'status');
+      syncNewTabsInBar();
     }
   });
 
   function renderHub() {
     hubSection.replaceChildren();
+    const curNewTab = newTabs.find(t => t.id === activeNewTabId);
+    if (curNewTab) curNewTab.subTab = hubTab;
     const nav = el('div', undefined, 'hub-nav st-newtab-nav');
     const tabsDef = [
       ['local', '로컬 저장소'],
@@ -321,7 +410,12 @@
       ['add', '추가 (Add)']
     ];
     for (const [id, label] of tabsDef) {
-      const b = button(label, () => { hubTab = id; renderHub(); }, 'hub-tab st-newtab-tab' + (hubTab === id ? ' active' : ''));
+      const b = button(label, () => {
+        hubTab = id;
+        const active = newTabs.find(t => t.id === activeNewTabId);
+        if (active) active.subTab = id;
+        renderHub();
+      }, 'hub-tab st-newtab-tab' + (hubTab === id ? ' active' : ''));
       nav.append(b);
     }
     if (state.repo) nav.append(button('저장소로 돌아가기 ×', exitHubMode, 'hub-close'));
@@ -403,8 +497,7 @@
       const actions = el('div', undefined, 'hub-card-actions');
       actions.append(
         button('열기', () => {
-          document.body.classList.remove('hub-mode');
-          hubSection.hidden = true;
+          consumeActiveNewTab();
           void run('저장소 열기', () => openRepo(bm.path));
         }, 'primary'),
         button('제거', async () => {
@@ -415,8 +508,7 @@
         })
       );
       card.ondblclick = () => {
-        document.body.classList.remove('hub-mode');
-        hubSection.hidden = true;
+        consumeActiveNewTab();
         void run('저장소 열기', () => openRepo(bm.path));
       };
       card.append(top, pathEl, actions);
@@ -540,8 +632,7 @@
         await ST.runStreamingJob({ kind: 'clone', url, repo: dest, branch: branchInp.value.trim(), recurseSubmodules: subBox.checked });
         await registerBookmark(dest, nameInp.value.trim() || inferRepoName(url), groupSel.value);
         cloneDraftUrl = ''; cloneDraftName = '';
-        document.body.classList.remove('hub-mode');
-        hubSection.hidden = true;
+        consumeActiveNewTab();
         await openRepo(dest);
       } catch (err) { notice(err); }
     }, 'primary');
@@ -593,8 +684,7 @@
       await run('새 저장소 생성', async () => {
         await api('init', { repo: dest }, 'POST');
         await registerBookmark(dest, nameInp.value.trim() || inferRepoName(dest), groupSel.value);
-        document.body.classList.remove('hub-mode');
-        hubSection.hidden = true;
+        consumeActiveNewTab();
         await openRepo(dest);
       });
     }, 'primary');
@@ -642,8 +732,7 @@
       await run('저장소 추가', async () => {
         await openRepo(dest);
         await registerBookmark(state.repo || dest, nameInp.value.trim() || inferRepoName(dest), groupSel.value);
-        document.body.classList.remove('hub-mode');
-        hubSection.hidden = true;
+        consumeActiveNewTab();
       });
     }, 'primary');
     actions.append(submit);
@@ -725,7 +814,7 @@
   window.electronAPI?.onUpdateStatus?.(renderUpdateDialogState);
 
   async function openCheckUpdateDialog(triggerCheck = true) {
-    let info = { name: 'SourceTleem', version: '0.1.0', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
+    let info = { name: 'SourceTleem', version: '0.1.1', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
     try { info = await api('app-version'); } catch {}
     dialog(
       '업데이트 확인 (GitHub Releases)',

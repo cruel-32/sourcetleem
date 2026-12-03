@@ -1,7 +1,7 @@
 {
   "name": "sourcetleem",
   "productName": "SourceTleem",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "SourceTree parody Git client — 소스틀림",
   "type": "commonjs",
@@ -12,7 +12,7 @@
     "electron": "electron .",
     "test": "node --test tests/*.test.cjs",
     "build:portable": "node scripts/package-portable.cjs",
-    "dist:win": "electron-builder --win",
+    "dist:win": "electron-builder --win --publish never",
     "release:win": "electron-builder --win --publish always"
   },
   "build": {
