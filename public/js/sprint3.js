@@ -123,6 +123,8 @@
     target.append(wrap);
     draw();
   }
+  ST.renderImageDiff = renderImageDiff;
+  ST.buildLineSelectionPatch = buildLineSelectionPatch;
 
   // Override showDiff to pass diffOpts & handle Image Diff automatically
   ST.setShowDiff(async (filePath, isStaged) => {

@@ -1,7 +1,7 @@
 {
   "name": "sourcetleem",
   "productName": "SourceTleem",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "SourceTree parody Git client — 소스틀림",
   "type": "commonjs",

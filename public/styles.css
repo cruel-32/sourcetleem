@@ -120,3 +120,23 @@ body[data-theme="dark"] .tab-wrap.active{background:#181b20}
 body[data-theme="dark"] .tab-wrap.active .tab{color:#e6ecf5}
 body[data-theme="dark"] .empty{background:#181b20;color:#a8b4c4}
 body[data-theme="dark"] .empty h1{color:#e0e6ee}
+/* Sprint 5: Toolbar Badges, Drag-Drop Highlight, Hunk Discard, Commit Compare */
+.toolbar button.has-badge-slot{position:relative}
+.toolbar-badge{position:absolute;top:2px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;font-size:10px;font-weight:700;line-height:16px;text-align:center;color:#fff;box-shadow:0 1px 3px #00000033;pointer-events:none}
+.toolbar-badge.badge-push{background:#d93f2b}
+.toolbar-badge.badge-pull{background:#1769b9}
+.toolbar-badge.badge-commit{background:#2d8a4e}
+.file-list.drop-active{outline:2px dashed #2684ff;outline-offset:-3px;background:#eef6ff}
+body[data-theme="dark"] .file-list.drop-active{background:#1b2c40}
+.hunk-discard-btn{color:#b73c35;border-color:#e2b3af}
+.hunk-discard-btn:hover{background:#fdecec;border-color:#cf8a84}
+.compare-wrap{display:flex;gap:8px;height:52vh;min-height:260px}
+.compare-files{width:34%;min-width:160px;overflow:auto;border:1px solid var(--border);border-radius:3px}
+.compare-diff{flex:1;min-width:0;border:1px solid var(--border);border-radius:3px}
+#search-kind{height:22px;padding:1px 5px;font-size:10px}
+/* Fix sidebar vertical squishing & text wrapping when window is narrow/short */
+aside{min-width:170px}
+aside h3,.view-button,#sidebar-filter,#sidebar-sections,.sidebar-group,.sidebar-group summary,.tree-item,.sidebar-bottom{flex-shrink:0}
+.view-button{min-height:29px;height:29px;white-space:nowrap}
+.brand-app-icon{width:18px;height:18px;vertical-align:middle;margin-right:4px;flex-shrink:0}
+.empty-app-icon{width:76px;height:76px;margin-bottom:8px;filter:drop-shadow(0 6px 14px #0747a630)}

@@ -5,6 +5,20 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 
+let secretCodec = null;
+function setSecretCodec(codec) { secretCodec = codec; }
+function encodeSecret(plain) {
+  if (!plain) return '';
+  if (secretCodec?.encrypt) return 'enc:' + secretCodec.encrypt(plain);
+  return plain;
+}
+function decodeSecret(stored) {
+  if (!stored) return '';
+  if (stored.startsWith('enc:') && secretCodec?.decrypt) {
+    try { return secretCodec.decrypt(stored.slice(4)); } catch { return ''; }
+  }
+  return stored;
+}
 function defaultConfigPath() {
   if (process.env.SOURCETLEEM_CONFIG_PATH) return path.resolve(process.env.SOURCETLEEM_CONFIG_PATH);
   const base = process.env.APPDATA || path.join(os.homedir(), '.config');
@@ -157,7 +171,7 @@ async function saveHostingAccount(account, configPath) {
     provider,
     host,
     username,
-    token: token || existing?.token || ''
+    token: token ? encodeSecret(token) : (existing?.token || '')
   };
   const idx = store.hostingAccounts.findIndex(a => a.id === id);
   if (idx >= 0) store.hostingAccounts[idx] = entry;
@@ -176,10 +190,11 @@ async function getHostingAccountSecret(id, configPath) {
   const store = await readStore(configPath);
   const found = store.hostingAccounts.find(a => a.id === id);
   if (!found) throw new Error('호스팅 계정을 찾을 수 없습니다.');
-  return found;
+  return { ...found, token: decodeSecret(found.token) };
 }
 
 module.exports = {
+  setSecretCodec,
   readStore,
   writeStore,
   updateSettings,

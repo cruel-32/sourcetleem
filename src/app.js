@@ -72,7 +72,17 @@ function createApp() {
     return {repo:dir};
   }));
   app.get("/api/status", route(req => git.status(repo(req))));
-  app.get("/api/history", route(req => git.history(repo(req), {limit:req.query.limit ? Number(req.query.limit) : 200, skip:req.query.skip ? Number(req.query.skip) : 0, search:req.query.search, ref:req.query.ref})));
+  app.get("/api/history", route(req => git.history(repo(req), {
+    limit:req.query.limit ? Number(req.query.limit) : 200,
+    skip:req.query.skip ? Number(req.query.skip) : 0,
+    search:req.query.search,
+    ref:req.query.ref,
+    author:req.query.author,
+    pickaxe:req.query.pickaxe,
+    since:req.query.since,
+    until:req.query.until,
+    sha:req.query.sha
+  })));
   app.get("/api/diff", route(req => git.diff(repo(req), {
     path:req.query.path,
     staged:req.query.staged === "true",
@@ -99,6 +109,19 @@ function createApp() {
   }
   app.post("/api/cherry-pick", route(req => git.cherryPick(repo(req),req.body)));
   app.post("/api/stage-patch", route(req => git.stagePatch(repo(req),req.body)));
+  app.post("/api/discard-patch", route(req => git.discardPatch(repo(req),req.body)));
+  app.get("/api/compare-commits", route(req => git.compareCommits(repo(req),{base:req.query.base,target:req.query.target})));
+  app.get("/api/compare-diff", route(req => git.compareDiff(repo(req),{base:req.query.base,target:req.query.target,path:req.query.path,ignoreWhitespace:req.query.ignoreWhitespace === "true",contextLines:req.query.contextLines !== undefined && req.query.contextLines !== "" ? Number(req.query.contextLines) : 3})));
+  app.get("/api/patch/create", route(req => git.createPatch(repo(req),{commit:req.query.commit,staged:req.query.staged === "true"})));
+  app.post("/api/patch/apply", route(req => git.applyPatch(repo(req),req.body)));
+  app.post("/api/submodules/add", route(req => git.addSubmodule(repo(req),req.body)));
+  app.post("/api/submodules/remove", route(req => git.removeSubmodule(repo(req),req.body)));
+  app.post("/api/lfs/action", route(req => git.lfsAction(repo(req),req.body)));
+  app.get("/api/worktrees", route(req => git.worktrees(repo(req))));
+  app.post("/api/worktrees/add", route(req => git.addWorktree(repo(req),req.body)));
+  app.post("/api/worktrees/remove", route(req => git.removeWorktree(repo(req),req.body)));
+  app.get("/api/ssh-keys", route(() => git.sshKeys()));
+  app.post("/api/ssh-keys/generate", route(req => git.generateSshKey(req.body || {})));
   app.post("/api/remote", route(req => git.manageRemote(repo(req),req.body)));
   app.post("/api/delete-branch", route(req => git.deleteBranch(repo(req),req.body)));
   app.post("/api/rename-branch", route(req => git.renameBranch(repo(req),req.body)));

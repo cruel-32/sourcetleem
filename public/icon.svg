@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0747A6"/>
+      <stop offset="55%" stop-color="#2684FF"/>
+      <stop offset="100%" stop-color="#00B8D9"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFAB00"/>
+      <stop offset="100%" stop-color="#FF5630"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded squircle badge -->
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#bg)"/>
+  <!-- Subtle inner gloss ring -->
+  <rect x="22" y="22" width="212" height="212" rx="46" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="4"/>
+  <!-- Stylized SourceTleem branching tree (slightly playful off-angle right branch) -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Main trunk -->
+    <path d="M 116 202 L 116 74"/>
+    <!-- Left branch curving up -->
+    <path d="M 116 156 C 82 156, 74 134, 74 106"/>
+    <!-- Playfully tilted ("틀림") right branch -->
+    <path d="M 116 138 C 154 138, 174 118, 184 88"/>
+  </g>
+  <!-- Branch nodes -->
+  <circle cx="116" cy="196" r="16" fill="#FFFFFF"/>
+  <circle cx="116" cy="68" r="18" fill="#FFFFFF"/>
+  <circle cx="74" cy="100" r="15" fill="#FFFFFF"/>
+  <!-- Coral-amber "틀림" accent node on tilted branch -->
+  <circle cx="186" cy="82" r="20" fill="url(#accent)" stroke="#FFFFFF" stroke-width="6"/>
+</svg>

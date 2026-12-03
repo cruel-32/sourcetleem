@@ -102,11 +102,23 @@ const api = {
       return ref.replace(/^refs\/heads\//, '');
     }).filter(Boolean);
   }),
-  history: (dir, { limit = 200, skip = 0, search, ref } = {}) => read(dir, async root => {
+  history: (dir, { limit = 200, skip = 0, search, ref, author, pickaxe, since, until, sha } = {}) => read(dir, async root => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 5000 || !Number.isInteger(skip) || skip < 0 || skip > 1000000) throw new Error('Invalid history page');
+    if (sha) {
+      let oid;
+      try { oid = await refExists(root, sha); } catch { return []; }
+      const fields = (await run(root, ['log', '-n', '1', '--date=iso-strict', '--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%aI%x00%D%x00', '-z', oid])).split('\0');
+      if (!fields[0]) return [];
+      const [h, parents, subject, an, ae, date, refs] = fields.slice(0, 7);
+      return [{ oid: h, parents: parents ? parents.split(' ') : [], subject, author: an, email: ae, date, refs }];
+    }
     try { await refExists(root, ref || 'HEAD'); } catch (error) { if (!ref && (await api.status(root)).unborn) return []; throw error; }
     const args = ['log', '--topo-order', `--max-count=${limit}`, ...(skip ? [`--skip=${skip}`] : []), '--date=iso-strict', '--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%aI%x00%D%x00', '-z'];
     if (search) args.push('--fixed-strings', `--grep=${textValue(search, 'search')}`);
+    if (author) args.push(`--author=${textValue(author, 'author')}`);
+    if (pickaxe) args.push(`-S${textValue(pickaxe, 'pickaxe')}`);
+    if (since) args.push(`--since=${textValue(since, 'since date')}`);
+    if (until) args.push(`--until=${textValue(until, 'until date')}`);
     args.push(ref ? value(ref, 'revision') : '--all', '--');
     const fields = (await run(root, args)).split('\0'); const result = [];
     for (let i = 0; i < fields.length;) {
@@ -462,8 +474,163 @@ const api = {
   },
   getConfig: dir => read(dir, async root => {
     const get = async key => { try { return (await run(root, ['config', '--get', key])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
-    return { name: await get('user.name'), email: await get('user.email') };
+    const templatePath = await get('commit.template');
+    let commitTemplate = '';
+    if (templatePath) {
+      try {
+        const resolved = path.isAbsolute(templatePath) ? templatePath : path.resolve(root, templatePath);
+        const stat = await fs.stat(resolved);
+        if (stat.isFile() && stat.size <= 64 * 1024) commitTemplate = await fs.readFile(resolved, 'utf8');
+      } catch {}
+    }
+    return { name: await get('user.name'), email: await get('user.email'), commitTemplate };
   }),
+  discardPatch: (dir, { patch } = {}) => mutate(dir, async root => {
+    if (typeof patch !== 'string' || !patch.trim() || Buffer.byteLength(patch) > 2 * 1024 * 1024 || patch.includes('\0') || patch.includes('GIT binary patch')) throw new Error('Invalid text patch (2 MiB limit)');
+    let headers = 0;
+    for (const line of patch.split('\n')) if (line.startsWith('--- ') || line.startsWith('+++ ')) {
+      headers++; let filename = line.slice(4).split('\t')[0];
+      if (filename.startsWith('"')) { try { filename = JSON.parse(filename); } catch { throw new Error('Unsupported quoted patch path'); } }
+      if (filename === '/dev/null') continue;
+      if (!/^[ab]\//.test(filename)) throw new Error('Patch requires a/ and b/ paths');
+      filename = filename.slice(2); files([filename]);
+      if (filename.split(/[\\/]/).some(part => part.toLowerCase() === '.git')) throw new Error('Patch cannot modify Git metadata');
+    }
+    if (!headers) throw new Error('Patch has no file headers');
+    const args = ['apply', '--reverse', '--recount'];
+    await run(root, [...args, '--check', '-'], patch);
+    return run(root, [...args, '-'], patch);
+  }),
+  compareCommits: (dir, { base, target } = {}) => read(dir, async root => {
+    const baseOid = await refExists(root, base), targetOid = await refExists(root, target);
+    const entries = (await run(root, ['diff', '--name-status', '-M', '-z', baseOid, targetOid])).split('\0');
+    const result = [];
+    for (let i = 0; i + 1 < entries.length;) {
+      const status = entries[i++], first = entries[i++];
+      if (!status) continue;
+      result.push(/^[RC]/.test(status) ? { status, originalPath: first, path: entries[i++] } : { status, path: first });
+    }
+    return { base: baseOid, target: targetOid, files: result };
+  }),
+  compareDiff: (dir, { base, target, path: file, ignoreWhitespace = false, contextLines = 3 } = {}) => read(dir, async root => {
+    boolean(ignoreWhitespace, 'ignoreWhitespace');
+    if (!Number.isInteger(contextLines) || contextLines < 0 || contextLines > 100) throw new Error('Invalid contextLines');
+    const baseOid = await refExists(root, base), targetOid = await refExists(root, target);
+    const args = ['diff', '--no-ext-diff', '--no-textconv', `-U${contextLines}`, ...(ignoreWhitespace ? ['-w'] : []), baseOid, targetOid, '--', ...(file ? files([file]) : [])];
+    return run(root, args);
+  }),
+  createPatch: (dir, { commit, staged = false } = {}) => read(dir, async root => {
+    boolean(staged, 'staged');
+    if (commit) return run(root, ['format-patch', '-1', '--stdout', await refExists(root, commit)]);
+    return run(root, ['diff', '--no-ext-diff', '--no-textconv', ...(staged ? ['--cached'] : [])]);
+  }),
+  applyPatch: (dir, { patch, checkOnly = false } = {}) => mutate(dir, async root => {
+    boolean(checkOnly, 'checkOnly');
+    if (typeof patch !== 'string' || !patch.trim() || Buffer.byteLength(patch) > 4 * 1024 * 1024 || patch.includes('\0')) throw new Error('Invalid patch content');
+    let headers = 0;
+    for (const line of patch.split('\n')) if (line.startsWith('--- ') || line.startsWith('+++ ')) {
+      headers++; let filename = line.slice(4).split('\t')[0];
+      if (filename.startsWith('"')) { try { filename = JSON.parse(filename); } catch { throw new Error('Unsupported quoted patch path'); } }
+      if (filename === '/dev/null') continue;
+      if (/^[ab]\//.test(filename)) filename = filename.slice(2);
+      files([filename]);
+      if (filename.split(/[\\/]/).some(part => part.toLowerCase() === '.git')) throw new Error('Patch cannot modify Git metadata');
+    }
+    if (!headers) throw new Error('Patch has no file headers');
+    await run(root, ['apply', '--check', '-'], patch);
+    if (checkOnly) return { valid: true };
+    await run(root, ['apply', '-'], patch);
+    return { applied: true };
+  }),
+  addSubmodule: (dir, { url, path: subPath } = {}) => mutate(dir, async root => {
+    value(url, 'submodule URL'); files([subPath]);
+    return run(root, ['submodule', 'add', '--', url, subPath]);
+  }),
+  removeSubmodule: (dir, { path: subPath } = {}) => mutate(dir, async root => {
+    files([subPath]);
+    await run(root, ['submodule', 'deinit', '-f', '--', subPath]);
+    await run(root, ['rm', '-f', '--', subPath]);
+    const gitModulesDir = path.join(root, '.git', 'modules', subPath);
+    await fs.rm(gitModulesDir, { recursive: true, force: true }).catch(() => {});
+    return { removed: subPath };
+  }),
+  lfsAction: (dir, { action, path: filePath } = {}) => mutate(dir, async root => {
+    await run(root, ['lfs', 'version']);
+    if (['install', 'pull', 'push', 'fetch', 'locks'].includes(action)) {
+      return run(root, ['lfs', action]);
+    }
+    if (['lock', 'unlock'].includes(action)) {
+      files([filePath]);
+      return run(root, ['lfs', action, '--', filePath]);
+    }
+    throw new Error('Invalid LFS action');
+  }),
+  worktrees: dir => read(dir, async root => {
+    const raw = await run(root, ['worktree', 'list', '--porcelain']);
+    const list = [];
+    let current = null;
+    for (const line of raw.split(/\r?\n/)) {
+      if (line.startsWith('worktree ')) {
+        if (current) list.push(current);
+        current = { path: line.slice(9).trim(), head: '', branch: '', bare: false };
+      } else if (current && line.startsWith('HEAD ')) current.head = line.slice(5).trim();
+      else if (current && line.startsWith('branch ')) current.branch = line.slice(7).trim().replace(/^refs\/heads\//, '');
+      else if (current && line === 'bare') current.bare = true;
+    }
+    if (current) list.push(current);
+    return list;
+  }),
+  addWorktree: (dir, { path: wtPath, branch, createBranch = false } = {}) => mutate(dir, async root => {
+    boolean(createBranch, 'createBranch');
+    value(wtPath, 'worktree path');
+    const dest = path.resolve(wtPath);
+    const args = ['worktree', 'add'];
+    if (createBranch) {
+      await branchName(root, branch);
+      args.push('-b', branch, dest);
+    } else {
+      args.push(dest, ...(branch ? [value(branch, 'branch')] : []));
+    }
+    return run(root, args);
+  }),
+  removeWorktree: (dir, { path: wtPath, force = false } = {}) => mutate(dir, async root => {
+    boolean(force, 'force');
+    value(wtPath, 'worktree path');
+    return run(root, ['worktree', 'remove', ...(force ? ['--force'] : []), path.resolve(wtPath)]);
+  }),
+  sshKeys: async () => {
+    const os = require('node:os');
+    const sshDir = path.join(os.homedir(), '.ssh');
+    try {
+      const names = await fs.readdir(sshDir);
+      const pubs = names.filter(n => n.endsWith('.pub'));
+      const keys = [];
+      for (const name of pubs) {
+        const full = path.join(sshDir, name);
+        const content = (await fs.readFile(full, 'utf8')).trim();
+        keys.push({ name, path: full, publicKey: content });
+      }
+      return { sshDir, keys };
+    } catch (err) {
+      if (err.code === 'ENOENT') return { sshDir, keys: [] };
+      throw err;
+    }
+  },
+  generateSshKey: async ({ name = 'id_ed25519_sourcetleem', comment = '' } = {}) => {
+    const os = require('node:os');
+    if (typeof name !== 'string' || !/^[a-zA-Z0-9._-]{1,64}$/.test(name)) throw new Error('올바른 키 파일 이름을 입력하세요 (영문/숫자/._-).');
+    const sshDir = path.join(os.homedir(), '.ssh');
+    await fs.mkdir(sshDir, { recursive: true });
+    const keyPath = path.join(sshDir, name);
+    try { await fs.access(keyPath); throw new Error('같은 이름의 SSH 키가 이미 존재합니다.'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    await new Promise((resolve, reject) => {
+      execFile('ssh-keygen', ['-t', 'ed25519', '-N', '', '-C', String(comment || 'SourceTleem').replace(/[\r\n\0]/g, ''), '-f', keyPath], { windowsHide: true, timeout: 30000 }, (err, stdout, stderr) => {
+        if (err) reject(new Error(stderr?.trim() || err.message)); else resolve(stdout);
+      });
+    });
+    const publicKey = (await fs.readFile(keyPath + '.pub', 'utf8')).trim();
+    return { name: name + '.pub', path: keyPath + '.pub', publicKey };
+  },
   externalTools: dir => read(dir, async root => {
     const get = async key => { try { return (await run(root, ['config', '--get', key])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
     return { diffTool: await get('diff.tool'), mergeTool: await get('merge.tool'), available: [...externalToolNames] };

@@ -3,6 +3,7 @@
 process.noAsar = true;
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname,'..');
 
 async function main() {
@@ -13,7 +14,17 @@ async function main() {
   await fs.access(path.join(runtime,'electron.exe'));
   await fs.mkdir(path.dirname(output),{recursive:true});
   await fs.cp(runtime,output,{recursive:true});
-  await fs.rename(path.join(output,'electron.exe'),path.join(output,'SourceTleem.exe'));
+  const exePath = path.join(output,'SourceTleem.exe');
+  await fs.rename(path.join(output,'electron.exe'), exePath);
+  const icoPath = path.join(root,'electron','icon.ico');
+  const embedScript = path.join(root,'scripts','embed-exe-icon.ps1');
+  try {
+    await fs.access(icoPath);
+    await fs.access(embedScript);
+    execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', embedScript, '-ExePath', exePath, '-IcoPath', icoPath], { stdio: 'inherit', windowsHide: true });
+  } catch (err) {
+    console.warn('Warning: could not embed EXE icon:', err.message);
+  }
   const app = path.join(output,'resources','app');
   await fs.mkdir(app,{recursive:true});
   for(const name of ['src','public','electron']) await fs.cp(path.join(root,name),path.join(app,name),{recursive:true});
