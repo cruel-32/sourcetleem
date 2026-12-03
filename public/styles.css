@@ -168,3 +168,9 @@ body[data-theme="dark"] .st-newtab-tab.active{color:#4c9aff!important;border-bot
 .st-local-banner span{font-size:11px;color:var(--muted)}
 .st-banner-icon{width:34px;height:34px;flex-shrink:0}
 body[data-theme="dark"] .st-local-banner{background:#1c2129;border-color:#2d333d}
+/* Global checkbox + label horizontal alignment across all dialogs, commit panel, and toolbars */
+.field.field-checkbox{flex-direction:row;align-items:center;gap:8px;min-height:22px}
+.field.field-checkbox label{font-weight:400;font-size:12px;line-height:1.4;cursor:pointer;user-select:none}
+.field.field-checkbox input[type="checkbox"]{margin:0;width:14px;height:14px;flex-shrink:0;cursor:pointer}
+.commit-actions label,.view-header label,.push-select-all,.diff-ws-toggle,.st-check-row{display:inline-flex;align-items:center;gap:5px;cursor:pointer;line-height:1.3}
+.commit-actions input[type="checkbox"],.view-header input[type="checkbox"],.push-select-all input[type="checkbox"],.push-table input[type="checkbox"],.diff-ws-toggle input[type="checkbox"],.st-check-row input[type="checkbox"]{margin:0;width:14px;height:14px;flex-shrink:0;cursor:pointer}

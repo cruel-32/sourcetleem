@@ -2,6 +2,11 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
+## [0.1.3] - 2026-12-03
+### Fixed
+- Pull, Push, Fetch, 커밋 옵션, 브랜치, 스태시, Git Flow 등 앱 내 모든 대화상자에서 체크박스가 라벨 아래로 내려가 정렬이 어긋나던 레이아웃 오류를 `[체크박스] [라벨]` 가로 한 줄 정렬로 일괄 수정
+- 하단 커밋 패널, 파일 상태 헤더, Diff 공백 무시, Push 테이블 등 주요 패널의 체크박스와 텍스트 수직 정렬 통일
+
 ## [0.1.2] - 2026-12-03
 ### Added
 - **오픈소스 명시 (MIT License)**: 루트 `LICENSE` 파일 추가 및 `package.json`, `README.md`, GitHub Pages 랜딩 페이지(`docs/index.html`)에 MIT 오픈소스 라이선스 명시
