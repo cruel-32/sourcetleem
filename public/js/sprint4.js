@@ -814,7 +814,7 @@
   window.electronAPI?.onUpdateStatus?.(renderUpdateDialogState);
 
   async function openCheckUpdateDialog(triggerCheck = true) {
-    let info = { name: 'SourceTleem', version: '0.1.1', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
+    let info = { name: 'SourceTleem', version: '0.1.2', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
     try { info = await api('app-version'); } catch {}
     dialog(
       '업데이트 확인 (GitHub Releases)',

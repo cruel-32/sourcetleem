@@ -2,6 +2,16 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
+## [0.1.2] - 2026-12-03
+### Added
+- **오픈소스 명시 (MIT License)**: 루트 `LICENSE` 파일 추가 및 `package.json`, `README.md`, GitHub Pages 랜딩 페이지(`docs/index.html`)에 MIT 오픈소스 라이선스 명시
+
+### Changed
+- 앱 최초 실행 시 기본 창 크기를 더 컴팩트하게 조정 (`1380×900` → `1080×700`, 최소 `840×540`)
+
+### Fixed
+- **포터블(`SourceTleem-Portable.exe`) 자동 업데이트 시 설치 버전으로 전환되던 문제 수정**: `PORTABLE_EXECUTABLE_FILE` 환경을 감지해 포터블 실행 시에는 `SourceTleem-Portable.exe`를 직접 다운로드해 기존 포터블 실행 파일을 제자리 교체·재실행하도록 구현 (설치 버전은 기존 NSIS 자동 업데이트 유지)
+
 ## [0.1.1] - 2026-12-03
 ### Fixed
 - 상단 탭 바의 `+` 버튼 클릭 시 SourceTree와 동일하게 **`New Tab`** 탭이 실제로 추가·활성화되도록 수정 (여러 번 클릭 시 여러 개의 독립적인 `New Tab` 생성·전환·닫기 지원, 저장소 열기/복제/생성/추가 시 해당 `New Tab` 자동 치환)

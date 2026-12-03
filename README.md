@@ -1,6 +1,12 @@
 ﻿# SourceTleem (소스틀림)
 
-SourceTree 3.4.33의 Git DLL과 분리형 스테이징 UI를 REA로 분석해 만든 독립 Node.js/Electron Git 클라이언트입니다. Atlassian 공식 앱이 아닙니다.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+SourceTree 3.4.33의 Git DLL과 분리형 스테이징 UI를 REA로 분석해 만든 **오픈소스(MIT License)** 독립 Node.js/Electron Git 클라이언트입니다. Atlassian 공식 앱이 아닙니다.
+
+## 오픈소스 & 라이선스
+
+이 프로젝트는 **[MIT License](LICENSE)** 로 공개된 오픈소스 소프트웨어입니다. 누구나 자유롭게 사용, 수정, 배포 및 기여할 수 있습니다.
 
 ## 다운로드 (Windows)
 

@@ -1,9 +1,17 @@
 {
   "name": "sourcetleem",
   "productName": "SourceTleem",
-  "version": "0.1.1",
-  "private": true,
-  "description": "SourceTree parody Git client — 소스틀림",
+  "version": "0.1.2",
+  "license": "MIT",
+  "description": "Open-source SourceTree parody Git client — 소스틀림",
+  "homepage": "https://cruel-32.github.io/sourcetleem/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cruel-32/sourcetleem.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cruel-32/sourcetleem/issues"
+  },
   "type": "commonjs",
   "main": "electron/main.js",
   "scripts": {
@@ -26,7 +34,8 @@
       "public/**/*",
       "electron/**/*",
       "package.json",
-      "README.md"
+      "README.md",
+      "LICENSE"
     ],
     "win": {
       "icon": "electron/icon.ico",

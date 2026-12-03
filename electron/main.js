@@ -22,7 +22,7 @@ function startServer() {
   });
 }
 function createWindow() {
-  win = new BrowserWindow({width:1380,height:900,minWidth:940,minHeight:620,backgroundColor:"#ffffff",title:"SourceTleem",icon:path.join(__dirname,"icon.png"),titleBarStyle:"hidden",titleBarOverlay:{color:"#0747a6",symbolColor:"#ffffff",height:24},autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.js"),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win = new BrowserWindow({width:1080,height:700,minWidth:840,minHeight:540,backgroundColor:"#ffffff",title:"SourceTleem",icon:path.join(__dirname,"icon.png"),titleBarStyle:"hidden",titleBarOverlay:{color:"#0747a6",symbolColor:"#ffffff",height:24},autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.js"),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
   win.webContents.on("will-navigate",(event,url)=> {if(new URL(url).origin !== appUrl) event.preventDefault();});
   win.webContents.session.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
@@ -75,6 +75,89 @@ ipcMain.handle("show-menu",(event,name)=>{
 function sendUpdateStatus(payload){
   if(win && !win.isDestroyed()) win.webContents.send("update-status", payload);
 }
+const os = require("os");
+const PORTABLE_EXE = process.env.PORTABLE_EXECUTABLE_FILE || "";
+let portableUpdateInfo = null;
+let portableDownloadPath = "";
+
+function compareSemver(a, b){
+  const pa = String(a||"").replace(/^v/,"").split(".").map(n=>parseInt(n,10)||0);
+  const pb = String(b||"").replace(/^v/,"").split(".").map(n=>parseInt(n,10)||0);
+  for(let i=0;i<3;i++){ if((pa[i]||0)!==(pb[i]||0)) return (pa[i]||0)-(pb[i]||0); }
+  return 0;
+}
+
+async function checkPortableUpdate(){
+  const currentVersion = app.getVersion();
+  sendUpdateStatus({state:"checking",currentVersion,portable:true});
+  const res = await fetch("https://api.github.com/repos/cruel-32/sourcetleem/releases/latest",{headers:{Accept:"application/vnd.github+json","User-Agent":`SourceTleem/${currentVersion}`},signal:AbortSignal.timeout(15000)});
+  if(!res.ok) throw new Error(`GitHub Releases 응답 오류 (${res.status})`);
+  const data = await res.json();
+  const latestVersion = String(data.tag_name||"").replace(/^v/,"").trim();
+  const asset = (data.assets||[]).find(a=>/portable.*\.exe$/i.test(a.name));
+  if(latestVersion && compareSemver(latestVersion, currentVersion) > 0 && asset?.browser_download_url){
+    portableUpdateInfo = {version:latestVersion,downloadUrl:asset.browser_download_url,size:asset.size||0};
+    const payload = {state:"available",currentVersion,version:latestVersion,portable:true,releasesUrl:RELEASES_URL};
+    sendUpdateStatus(payload);
+    return payload;
+  }
+  const payload = {state:"up-to-date",currentVersion,portable:true};
+  sendUpdateStatus(payload);
+  return payload;
+}
+
+async function downloadPortableUpdate(){
+  if(!portableUpdateInfo?.downloadUrl) throw new Error("다운로드할 포터블 업데이트 정보가 없습니다.");
+  const target = PORTABLE_EXE + ".new";
+  const res = await fetch(portableUpdateInfo.downloadUrl,{headers:{"User-Agent":`SourceTleem/${app.getVersion()}`},redirect:"follow"});
+  if(!res.ok || !res.body) throw new Error(`포터블 업데이트 다운로드 실패 (${res.status})`);
+  const total = Number(res.headers.get("content-length") || portableUpdateInfo.size || 0);
+  let transferred = 0;
+  const writer = fs.createWriteStream(target);
+  const reader = res.body.getReader();
+  try {
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      transferred += value.length;
+      writer.write(Buffer.from(value));
+      const percent = total > 0 ? Math.min(99, Math.round((transferred / total) * 100)) : 0;
+      sendUpdateStatus({state:"downloading",percent,transferred,total,portable:true});
+    }
+    await new Promise((resolve, reject)=>{ writer.end(); writer.on("finish", resolve); writer.on("error", reject); });
+  } catch (err) {
+    writer.destroy();
+    try { fs.unlinkSync(target); } catch {}
+    throw err;
+  }
+  portableDownloadPath = target;
+  sendUpdateStatus({state:"downloaded",version:portableUpdateInfo.version,portable:true});
+  return {started:true,portable:true};
+}
+
+function installPortableUpdate(){
+  if(!PORTABLE_EXE || !portableDownloadPath || !fs.existsSync(portableDownloadPath)) {
+    throw new Error("다운로드된 포터블 업데이트 파일을 찾을 수 없습니다.");
+  }
+  const scriptPath = path.join(os.tmpdir(), `sourcetleem-portable-update-${process.pid}.ps1`);
+  const esc = s => String(s).replace(/'/g, "''");
+  const ps = [
+    `$pidToWait = ${process.pid}`,
+    `for ($i = 0; $i -lt 60; $i++) { if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 300 }`,
+    `Start-Sleep -Milliseconds 500`,
+    `$dst = '${esc(PORTABLE_EXE)}'`,
+    `$src = '${esc(portableDownloadPath)}'`,
+    `for ($i = 0; $i -lt 20; $i++) { try { Move-Item -LiteralPath $src -Destination $dst -Force; break } catch { Start-Sleep -Milliseconds 400 } }`,
+    `Start-Process -FilePath $dst`,
+    `Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue`
+  ].join("\r\n");
+  fs.writeFileSync(scriptPath, ps, "utf8");
+  const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", scriptPath], {detached:true,stdio:"ignore",windowsHide:true});
+  child.unref();
+  setImmediate(()=>app.quit());
+  return {installing:true,portable:true};
+}
+
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 autoUpdater.on("checking-for-update",()=>sendUpdateStatus({state:"checking",currentVersion:app.getVersion()}));
@@ -86,8 +169,12 @@ autoUpdater.on("error",err=>sendUpdateStatus({state:"error",message:err?.message
 
 ipcMain.handle("check-for-updates",async event=>{
   validateSender(event);
+  if(PORTABLE_EXE){
+    try { return await checkPortableUpdate(); }
+    catch(err){ sendUpdateStatus({state:"error",message:err?.message||String(err),releasesUrl:RELEASES_URL,portable:true}); throw err; }
+  }
   if(!app.isPackaged){
-    const payload = {state:"dev-mode",currentVersion:app.getVersion(),releasesUrl:RELEASES_URL,message:"개발/비설치 실행 모드에서는 자동 업데이트가 비활성화됩니다. GitHub Releases에서 설치 파일(Setup.exe)로 설치한 앱에서 자동 업데이트가 동작합니다."};
+    const payload = {state:"dev-mode",currentVersion:app.getVersion(),releasesUrl:RELEASES_URL,message:"개발 실행 모드에서는 자동 업데이트가 비활성화됩니다. GitHub Releases에서 배포된 설치 파일(Setup.exe) 또는 포터블(Portable.exe)에서 자동 업데이트가 동작합니다."};
     sendUpdateStatus(payload);
     return payload;
   }
@@ -96,13 +183,15 @@ ipcMain.handle("check-for-updates",async event=>{
 });
 ipcMain.handle("download-update",async event=>{
   validateSender(event);
-  if(!app.isPackaged) throw new Error("설치 버전에서만 자동 다운로드를 지원합니다.");
+  if(PORTABLE_EXE) return downloadPortableUpdate();
+  if(!app.isPackaged) throw new Error("배포 버전에서만 자동 다운로드를 지원합니다.");
   await autoUpdater.downloadUpdate();
   return {started:true};
 });
 ipcMain.handle("install-update",async event=>{
   validateSender(event);
-  if(!app.isPackaged) throw new Error("설치 버전에서만 자동 설치를 지원합니다.");
+  if(PORTABLE_EXE) return installPortableUpdate();
+  if(!app.isPackaged) throw new Error("배포 버전에서만 자동 설치를 지원합니다.");
   setImmediate(()=>autoUpdater.quitAndInstall(false,true));
   return {installing:true};
 });
@@ -131,7 +220,9 @@ else {
       });
     }
     await startServer();createWindow();
-    if(app.isPackaged){
+    if(PORTABLE_EXE){
+      setTimeout(()=>{ checkPortableUpdate().catch(()=>{}); }, 5000);
+    }else if(app.isPackaged){
       setTimeout(()=>{ autoUpdater.checkForUpdates().catch(()=>{}); }, 5000);
     }
     app.on("activate",()=>{if(!win)createWindow();});
