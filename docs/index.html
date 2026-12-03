@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SourceTleem (소스틀림) — Windows Git GUI 클라이언트 다운로드</title>
+  <title>SourceTleem (소스틀림) — Windows · macOS Git GUI 클라이언트 다운로드</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <style>
     :root {
@@ -139,12 +139,13 @@
 
     <section class="hero">
       <img class="hero-icon" src="./icon.svg" alt="SourceTleem 아이콘">
-      <div><span id="version-pill" class="version-pill">Windows 64-bit · 최신 버전 확인 중…</span></div>
+      <div><span id="version-pill" class="version-pill">Windows · macOS · 최신 버전 확인 중…</span></div>
       <h1>SourceTleem (소스틀림)</h1>
       <p class="subtitle">
         익숙한 분리형 스테이징과 브랜치 그래프, 인터랙티브 리베이스, 이미지 Diff, Git Flow까지 갖춘
-        독립 Windows Git GUI 클라이언트입니다.
+        독립 Windows · macOS Git GUI 클라이언트입니다.
       </p>
+      <p><label for="download-platform">다운로드 운영체제 </label><select id="download-platform"><option value="win">Windows (x64)</option><option value="mac">macOS</option></select></p>
       <div class="cta-row">
         <a id="btn-setup" class="btn btn-primary" href="https://github.com/cruel-32/sourcetleem/releases/latest">
           ⬇ Windows 설치 파일 다운로드 (자동 업데이트)
@@ -159,9 +160,9 @@
         <strong>설치 전 참고 사항</strong>
         <ul>
           <li><strong>오픈소스 (MIT License)</strong>: SourceTleem은 <a href="https://github.com/cruel-32/sourcetleem/blob/main/LICENSE" target="_blank" rel="noopener">MIT 라이선스</a>로 공개된 무료 오픈소스 소프트웨어입니다.</li>
-          <li><strong>Git for Windows 필수</strong>: 아직 설치되어 있지 않다면 <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a>에서 먼저 설치하세요.</li>
-          <li><strong>Windows SmartScreen 경고</strong>: 코드 서명이 없는 오픈소스 빌드이므로 최초 실행 시 파란 경고창이 뜰 수 있습니다. <b>추가 정보 → 실행</b>을 누르면 정상 설치됩니다.</li>
-          <li><strong>자동 업데이트</strong>: 설치 파일(<code>SourceTleem-Setup.exe</code>)과 무설치 포터블(<code>SourceTleem-Portable.exe</code>) 모두 각 실행 형태를 유지한 채 앱 안에서 클릭 한 번으로 자동 업데이트됩니다.</li>
+          <li id="notice-git"><strong>Git for Windows 필수</strong>: 아직 설치되어 있지 않다면 <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a>에서 먼저 설치하세요.</li>
+          <li id="notice-security"><strong>Windows SmartScreen 경고</strong>: 코드 서명이 없는 오픈소스 빌드이므로 최초 실행 시 파란 경고창이 뜰 수 있습니다. <b>추가 정보 → 실행</b>을 누르면 정상 설치됩니다.</li>
+          <li id="notice-update"><strong>자동 업데이트</strong>: Windows 설치형과 포터블에서 지원합니다. macOS 빌드는 Developer ID 서명·공증 전까지 새 버전을 다운로드하여 설치해 주세요.</li>
         </ul>
       </div>
     </section>
@@ -186,7 +187,7 @@
       </div>
       <div class="card">
         <h3>GitHub · GitLab · Bitbucket 연동</h3>
-        <p>원격 저장소 탐색·1클릭 복제, Pull Request 바로 만들기, Windows DPAPI 토큰 암호화 저장을 제공합니다.</p>
+        <p>원격 저장소 탐색·1클릭 복제, Pull Request 바로 만들기, 운영체제 보안 저장소를 통한 토큰 암호화 저장을 제공합니다.</p>
       </div>
       <div class="card">
         <h3>다크 모드 &amp; 자동 업데이트</h3>
@@ -205,38 +206,6 @@
     </footer>
   </div>
 
-  <script>
-    (async () => {
-      const repo = 'cruel-32/sourcetleem';
-      const pill = document.getElementById('version-pill');
-      const meta = document.getElementById('release-meta');
-      const title = document.getElementById('release-title');
-      const notes = document.getElementById('release-notes');
-      const btnSetup = document.getElementById('btn-setup');
-      const btnPortable = document.getElementById('btn-portable');
-      try {
-        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
-        if (!res.ok) throw new Error('아직 게시된 GitHub Release가 없거나 API 조회가 제한되었습니다.');
-        const data = await res.json();
-        const tag = data.tag_name || 'latest';
-        const date = data.published_at ? new Date(data.published_at).toLocaleDateString('ko-KR') : '';
-        pill.textContent = `최신 버전 ${tag} · Windows 64-bit`;
-        meta.textContent = `${tag}${date ? ' (' + date + ' 배포)' : ''} · Windows 10 / 11 (x64) · Git for Windows 필요`;
-        title.textContent = `${data.name || tag}${date ? ' — ' + date : ''}`;
-        notes.textContent = (data.body || '릴리즈 노트가 등록되지 않았습니다.').trim();
-        const assets = Array.isArray(data.assets) ? data.assets : [];
-        const setupAsset = assets.find(a => /setup.*\.exe$/i.test(a.name));
-        const portableAsset = assets.find(a => /portable.*\.exe$/i.test(a.name));
-        if (setupAsset?.browser_download_url) btnSetup.href = setupAsset.browser_download_url;
-        if (portableAsset?.browser_download_url) btnPortable.href = portableAsset.browser_download_url;
-      } catch (err) {
-        pill.textContent = 'Windows 64-bit · GitHub Releases';
-        title.textContent = 'GitHub Releases에서 최신 버전을 확인하세요';
-        notes.textContent = err.message;
-        btnSetup.href = `https://github.com/${repo}/releases/latest`;
-        btnPortable.href = `https://github.com/${repo}/releases/latest`;
-      }
-    })();
-  </script>
+  <script src="./download.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-﻿# SourceTleem (소스틀림)
+# SourceTleem (소스틀림)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -8,13 +8,9 @@ SourceTree 3.4.33의 Git DLL과 분리형 스테이징 UI를 REA로 분석해 �
 
 이 프로젝트는 **[MIT License](LICENSE)** 로 공개된 오픈소스 소프트웨어입니다. 누구나 자유롭게 사용, 수정, 배포 및 기여할 수 있습니다.
 
-## 다운로드 (Windows)
+## 다운로드
 
-- **[다운로드 페이지 (GitHub Pages)](https://cruel-32.github.io/sourcetleem/)** *(최신 버전 자동 감지 · 원클릭 다운로드)*
-- **[최신 릴리즈 다운로드 (`SourceTleem-Setup-<버전>.exe` / `SourceTleem-Portable-<버전>.exe`)](https://github.com/cruel-32/sourcetleem/releases/latest)**
-- **[전체 릴리즈 목록](https://github.com/cruel-32/sourcetleem/releases)** · **[변경 이력 (CHANGELOG.md)](CHANGELOG.md)**
-
-> **설치 안내**: [Git for Windows](https://git-scm.com/download/win)가 설치되어 있어야 합니다. 코드 서명이 없는 빌드이므로 최초 실행 시 Windows SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 클릭하세요.
+**[다운로드 페이지](https://cruel-32.github.io/sourcetleem/)**
 
 ## 실행
 

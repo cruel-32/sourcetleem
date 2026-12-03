@@ -2,6 +2,19 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
+## [0.1.4] - 2026-12-04
+### Added
+- macOS Apple Silicon(arm64)·Intel(x64)용 DMG/ZIP 빌드 및 `dist:mac`, `release:mac` 명령 추가
+- 공통 `v*` 태그로 Windows와 macOS를 빌드하여 하나의 GitHub Release에 게시
+- 다운로드 페이지의 운영체제 자동 선택과 수동 전환, macOS 설치 안내 추가
+
+### Changed
+- 모든 플랫폼 빌드가 성공한 뒤 릴리즈 파일을 게시하며 기존 릴리즈를 삭제하지 않도록 개선
+- README의 다운로드 안내를 다운로드 페이지 링크로 통일
+
+### Notes
+- macOS는 ad-hoc 서명 빌드이며 Apple Developer ID 서명·공증 및 자동 업데이트는 아직 지원하지 않습니다.
+
 ## [0.1.3] - 2026-12-03
 ### Fixed
 - Pull, Push, Fetch, 커밋 옵션, 브랜치, 스태시, Git Flow 등 앱 내 모든 대화상자에서 체크박스가 라벨 아래로 내려가 정렬이 어긋나던 레이아웃 오류를 `[체크박스] [라벨]` 가로 한 줄 정렬로 일괄 수정

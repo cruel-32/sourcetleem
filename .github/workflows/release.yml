@@ -1,4 +1,4 @@
-name: Release SourceTleem (Windows)
+name: Release SourceTleem (Windows & macOS)
 
 on:
   push:
@@ -7,39 +7,74 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - name: Install dependencies
         run: npm ci
+      - name: Validate release version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          fi
+      - name: Build application
+        run: npm run dist:${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest*.yml
 
-      - name: Build Windows installer, portable exe, and latest.yml
-        run: npm run dist:win
-
-      - name: Publish single GitHub Release with build artifacts
-        shell: pwsh
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - name: Publish Windows and macOS in one release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
-          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "v" + (Get-Content package.json | ConvertFrom-Json).version }
-          $files = @(
-            (Get-Item "release/SourceTleem-Setup-*.exe" -ErrorAction SilentlyContinue),
-            (Get-Item "release/SourceTleem-Setup-*.exe.blockmap" -ErrorAction SilentlyContinue),
-            (Get-Item "release/SourceTleem-Portable-*.exe" -ErrorAction SilentlyContinue),
-            (Get-Item "release/latest.yml" -ErrorAction SilentlyContinue)
-          ) | Where-Object { $_ } | ForEach-Object { $_.FullName } | Select-Object -Unique
-          if ($files.Count -eq 0) { throw "No build artifacts found in release/" }
-          gh release delete $tag --yes 2>$null
-          gh release create $tag @files --title "SourceTleem $tag" --generate-notes
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            tag="v$(node -p 'require("./package.json").version')"
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "SourceTleem $tag" --generate-notes --draft
+          fi
+          gh release upload "$tag" release/* --clobber
+          gh release edit "$tag" --draft=false --latest
