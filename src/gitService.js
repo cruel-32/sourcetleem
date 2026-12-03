@@ -10,6 +10,10 @@ function value(input, label = 'value') {
   if (typeof input !== 'string' || !input.trim() || input.includes('\0') || input.startsWith('-')) throw new Error(`Invalid ${label}`);
   return input;
 }
+function textValue(input, label = 'text') {
+  if (typeof input !== 'string' || !input.trim() || input.includes('\0')) throw new Error(`Invalid ${label}`);
+  return input;
+}
 function files(input) {
   if (!Array.isArray(input) || !input.length) throw new Error('Select at least one file');
   return input.map(p => { if (typeof p !== 'string' || !p || p.includes('\0')) throw new Error('Invalid file path'); if (path.isAbsolute(p) || p.split(/[\\/]/).includes('..')) throw new Error('Path must be inside repository'); return `:(literal)${p}`; });
@@ -62,17 +66,47 @@ const api = {
       } else if (line.startsWith('? ')) result.files.push({ path: line.slice(2), index: '?', worktree: '?', conflicted: false });
     }
     result.operation = null;
+    result.mergeMessage = '';
     for (const [marker, operation] of [['MERGE_HEAD', 'merge'], ['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['CHERRY_PICK_HEAD', 'cherryPick'], ['REVERT_HEAD', 'revert']]) {
       const gitPath = (await run(root, ['rev-parse', '--git-path', marker])).trim();
       try { await fs.access(path.resolve(root, gitPath)); result.operation = operation; break; } catch {}
     }
+    if (result.operation === 'merge' || result.operation === 'cherryPick' || result.operation === 'revert') {
+      try {
+        const msgPath = (await run(root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
+        const raw = await fs.readFile(path.resolve(root, msgPath), 'utf8');
+        result.mergeMessage = raw.split(/\r?\n/).filter(line => !line.startsWith('#')).join('\n').trim();
+      } catch {}
+    }
     return result;
+  }),
+  recentMessages: (dir, { limit = 20 } = {}) => read(dir, async root => {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid recent messages limit');
+    if ((await api.status(root)).unborn) return [];
+    const entries = (await run(root, ['log', `--max-count=${limit}`, '--format=%B%x00'])).split('\0');
+    const seen = new Set(), result = [];
+    for (const raw of entries) {
+      const msg = raw.trim();
+      if (!msg || seen.has(msg)) continue;
+      seen.add(msg); result.push(msg);
+    }
+    return result;
+  }),
+  remoteBranches: (dir, { remote = 'origin' } = {}) => read(dir, async root => {
+    value(remote, 'remote');
+    const names = (await run(root, ['remote'])).trim().split('\n').filter(Boolean);
+    if (!names.includes(remote)) throw new Error('Select a configured remote');
+    const output = await run(root, ['ls-remote', '--heads', '--', remote]);
+    return output.trim().split('\n').filter(Boolean).map(line => {
+      const ref = line.split('\t')[1] || '';
+      return ref.replace(/^refs\/heads\//, '');
+    }).filter(Boolean);
   }),
   history: (dir, { limit = 200, skip = 0, search, ref } = {}) => read(dir, async root => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 5000 || !Number.isInteger(skip) || skip < 0 || skip > 1000000) throw new Error('Invalid history page');
     try { await refExists(root, ref || 'HEAD'); } catch (error) { if (!ref && (await api.status(root)).unborn) return []; throw error; }
     const args = ['log', '--topo-order', `--max-count=${limit}`, ...(skip ? [`--skip=${skip}`] : []), '--date=iso-strict', '--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%aI%x00%D%x00', '-z'];
-    if (search) args.push('--fixed-strings', `--grep=${value(search, 'search')}`);
+    if (search) args.push('--fixed-strings', `--grep=${textValue(search, 'search')}`);
     args.push(ref ? value(ref, 'revision') : '--all', '--');
     const fields = (await run(root, args)).split('\0'); const result = [];
     for (let i = 0; i < fields.length;) {
@@ -82,8 +116,10 @@ const api = {
     }
     return result;
   }),
-  diff: (dir, { path: file, staged = false, commit } = {}) => read(dir, async root => {
+  diff: (dir, { path: file, staged = false, commit, ignoreWhitespace = false, contextLines = 3 } = {}) => read(dir, async root => {
     boolean(staged, 'staged');
+    boolean(ignoreWhitespace, 'ignoreWhitespace');
+    if (!Number.isInteger(contextLines) || contextLines < 0 || contextLines > 100) throw new Error('Invalid contextLines');
     if (file && !staged && !commit) {
       files([file]);
       const untracked = (await run(root, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...files([file])])).split('\0').includes(file);
@@ -99,8 +135,47 @@ const api = {
         return `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(line => '+' + line).join('\n')}\n${text && !text.endsWith('\n') ? '\\ No newline at end of file\n' : ''}`;
       }
     }
-    const args = commit ? ['show', '--first-parent', '--format=', '--no-ext-diff', '--no-textconv', await refExists(root, commit)] : ['diff', '--no-ext-diff', '--no-textconv', ...(staged ? ['--cached'] : [])];
+    const extra = [`-U${contextLines}`, ...(ignoreWhitespace ? ['-w'] : [])];
+    const args = commit ? ['show', '--first-parent', '--format=', '--no-ext-diff', '--no-textconv', ...extra, await refExists(root, commit)] : ['diff', '--no-ext-diff', '--no-textconv', ...extra, ...(staged ? ['--cached'] : [])];
     args.push('--', ...(file ? files([file]) : [])); return run(root, args);
+  }),
+  imageDiff: (dir, { path: file, staged = false, commit } = {}) => read(dir, async root => {
+    boolean(staged, 'staged');
+    files([file]);
+    const ext = path.extname(file).toLowerCase();
+    const mimeMap = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
+    const mime = mimeMap[ext];
+    if (!mime) return { isImage: false };
+    const maxBytes = 5 * 1024 * 1024;
+    const readGitBlob = spec => new Promise(resolve => {
+      const chunks = [];
+      let total = 0;
+      const child = spawn(process.env.GIT_EXECUTABLE || 'git', ['-c', 'core.quotepath=false', 'show', spec], { cwd: root, windowsHide: true });
+      child.stdout.on('data', c => { total += c.length; if (total <= maxBytes) chunks.push(c); });
+      child.on('error', () => resolve(null));
+      child.on('close', code => resolve(code === 0 && total <= maxBytes && chunks.length ? Buffer.concat(chunks) : null));
+    });
+    const toDataUrl = buf => buf ? `data:${mime};base64,${buf.toString('base64')}` : null;
+    let beforeBuf = null, afterBuf = null;
+    if (commit) {
+      const oid = await refExists(root, commit);
+      const parents = (await run(root, ['rev-list', '--parents', '-n', '1', oid])).trim().split(' ').slice(1);
+      if (parents.length) beforeBuf = await readGitBlob(`${parents[0]}:${file}`);
+      afterBuf = await readGitBlob(`${oid}:${file}`);
+    } else if (staged) {
+      beforeBuf = await readGitBlob(`HEAD:${file}`);
+      afterBuf = await readGitBlob(`:${file}`);
+    } else {
+      beforeBuf = await readGitBlob(`:${file}`);
+      try {
+        const target = path.resolve(root, file), stat = await fs.lstat(target);
+        if (stat.isFile() && stat.size <= maxBytes) {
+          const real = await fs.realpath(target), rel = path.relative(root, real);
+          if (!rel.startsWith('..') && !path.isAbsolute(rel)) afterBuf = await fs.readFile(real);
+        }
+      } catch {}
+    }
+    return { isImage: true, mime, before: toDataUrl(beforeBuf), after: toDataUrl(afterBuf) };
   }),
   commitFiles: (dir, commit) => read(dir, async root => {
     const oid = await refExists(root, commit);
@@ -204,13 +279,138 @@ const api = {
   stashes: dir => read(dir, async root => (await run(root, ['stash', 'list', '--format=%gd%x00%s'])).trim().split('\n').filter(Boolean).map(line => { const [ref, message] = line.split('\0'); return { ref, message }; })),
   stash: (dir, { action = 'save', message, ref, includeUntracked = true } = {}) => mutate(dir, root => {
     boolean(includeUntracked, 'includeUntracked');
-    if (action === 'save') return run(root, ['stash', 'push', ...(includeUntracked ? ['--include-untracked'] : []), ...(message ? ['-m', value(message, 'message')] : [])]);
+    if (action === 'save') return run(root, ['stash', 'push', ...(includeUntracked ? ['--include-untracked'] : []), ...(message ? ['-m', textValue(message, 'message')] : [])]);
     if (!['apply', 'pop', 'drop'].includes(action)) throw new Error('Invalid stash action');
     return run(root, ['stash', action, ...(ref ? [value(ref, 'stash reference')] : [])]);
   }),
   tag: (dir, { name, ref = 'HEAD', message }) => mutate(dir, async root => {
     value(name, 'tag'); await run(root, ['check-ref-format', `refs/tags/${name}`]);
-    return run(root, ['tag', ...(message ? ['-a', '-m', value(message, 'message')] : []), name, await refExists(root, ref)]);
+    return run(root, ['tag', ...(message ? ['-a', '-m', textValue(message, 'message')] : []), name, await refExists(root, ref)]);
+  }),
+  deleteTag: (dir, { name, remote } = {}) => mutate(dir, async root => {
+    value(name, 'tag'); await run(root, ['check-ref-format', `refs/tags/${name}`]);
+    await run(root, ['tag', '-d', '--', name]);
+    if (remote) {
+      value(remote, 'remote');
+      const names = (await run(root, ['remote'])).trim().split('\n').filter(Boolean);
+      if (!names.includes(remote)) throw new Error('Select a configured remote');
+      await run(root, ['push', remote, `:refs/tags/${name}`]);
+    }
+    return { deleted: name };
+  }),
+  deleteUntracked: (dir, paths) => mutate(dir, async root => {
+    files(paths);
+    const untracked = new Set((await run(root, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean));
+    for (const p of paths) {
+      if (!untracked.has(p)) throw new Error(`Not an untracked file: ${p}`);
+      const target = path.resolve(root, p);
+      const real = await fs.realpath(target), rel = path.relative(root, real);
+      if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('File resolves outside repository');
+      await fs.unlink(real);
+    }
+    return { deleted: paths.length };
+  }),
+  ignorePaths: (dir, { patterns } = {}) => mutate(dir, async root => {
+    if (!Array.isArray(patterns) || !patterns.length) throw new Error('Enter at least one ignore pattern');
+    const clean = patterns.map(p => {
+      const s = textValue(p, 'ignore pattern').trim();
+      if (/[\r\n]/.test(s)) throw new Error('Ignore pattern must be single line');
+      return s;
+    });
+    const ignoreFile = path.join(root, '.gitignore');
+    let existing = '';
+    try { existing = await fs.readFile(ignoreFile, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    const existingLines = new Set(existing.split(/\r?\n/).map(l => l.trim()));
+    const toAdd = clean.filter(p => !existingLines.has(p));
+    if (toAdd.length) {
+      const prefix = existing && !existing.endsWith('\n') ? '\n' : '';
+      await fs.writeFile(ignoreFile, existing + prefix + toAdd.join('\n') + '\n', 'utf8');
+    }
+    return { added: toAdd };
+  }),
+  checkSubmodulesForPush: dir => read(dir, async root => {
+    const subs = await api.submodules(root);
+    const issues = subs.filter(s => s.state !== 'clean');
+    return { hasSubmodules: subs.length > 0, submodules: subs, issues };
+  }),
+  rebasePlan: (dir, { base } = {}) => read(dir, async root => {
+    const baseOid = await refExists(root, base);
+    const entries = (await run(root, ['log', '--reverse', '--format=%H%x00%s%x00%an%x00%aI%x00', `${baseOid}..HEAD`])).split('\0');
+    const commits = [];
+    for (let i = 0; i + 3 < entries.length;) {
+      if (!entries[i]) { i++; continue; }
+      const [oid, subject, author, date] = entries.slice(i, i + 4); i += 4;
+      commits.push({ oid, shortOid: oid.slice(0, 8), subject, author, date, action: 'pick' });
+    }
+    return { base: baseOid, commits };
+  }),
+  interactiveRebase: (dir, { base, entries } = {}) => mutate(dir, async root => {
+    const baseOid = await refExists(root, base);
+    if (!Array.isArray(entries) || !entries.length) throw new Error('Rebase entries required');
+    const allowedActions = new Set(['pick', 'reword', 'edit', 'squash', 'fixup', 'drop']);
+    const todoLines = [];
+    const rewordMessages = [];
+    for (const item of entries) {
+      if (!item || !allowedActions.has(item.action)) throw new Error('Invalid rebase action');
+      const oid = await refExists(root, item.oid);
+      todoLines.push(`${item.action} ${oid} ${String(item.subject || '').replace(/[\r\n]/g, ' ').slice(0, 80)}`);
+      if (item.action === 'reword') {
+        rewordMessages.push(textValue(item.message || item.subject || '', 'reword message'));
+      }
+    }
+    const os = require('node:os');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sourcetleem-rebase-'));
+    try {
+      const todoFile = path.join(tmpDir, 'todo.txt');
+      const seqScript = path.join(tmpDir, 'seq.cjs');
+      const msgScript = path.join(tmpDir, 'msg.cjs');
+      const msgQueueFile = path.join(tmpDir, 'msgs.json');
+      await fs.writeFile(todoFile, todoLines.join('\n') + '\n', 'utf8');
+      await fs.writeFile(msgQueueFile, JSON.stringify(rewordMessages), 'utf8');
+      await fs.writeFile(seqScript, `const fs=require('fs');fs.copyFileSync(${JSON.stringify(todoFile)},process.argv[2]);`, 'utf8');
+      await fs.writeFile(msgScript, `const fs=require('fs');const q=JSON.parse(fs.readFileSync(${JSON.stringify(msgQueueFile)},'utf8'));if(q.length){const m=q.shift();fs.writeFileSync(${JSON.stringify(msgQueueFile)},JSON.stringify(q));fs.writeFileSync(process.argv[2],m+'\\n');}`, 'utf8');
+      const nodeBin = process.execPath;
+      const quote = p => `"${p.replace(/"/g, '\\"')}"`;
+      const env = {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_SEQUENCE_EDITOR: `${quote(nodeBin)} ${quote(seqScript)}`,
+        GIT_EDITOR: rewordMessages.length ? `${quote(nodeBin)} ${quote(msgScript)}` : 'true'
+      };
+      return await new Promise((resolve, reject) => {
+        execFile(process.env.GIT_EXECUTABLE || 'git', ['-c', 'core.quotepath=false', 'rebase', '-i', baseOid], {
+          cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024, timeout: 120000, env
+        }, (error, stdout, stderr) => {
+          if (error) reject(new Error(stderr.trim() || stdout.trim() || error.message));
+          else resolve(stdout);
+        });
+      });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }),
+  runCustomAction: (dir, { command, args = '', file = '', sha = '', branch = '' } = {}) => read(dir, async root => {
+    const cmd = textValue(command, 'command').trim();
+    const tokenRegex = /"([^"]*)"|'([^']*)'|(\S+)/g;
+    const parsedArgs = [];
+    let match;
+    while ((match = tokenRegex.exec(String(args || ''))) !== null) {
+      const raw = match[1] ?? match[2] ?? match[3] ?? '';
+      parsedArgs.push(
+        raw
+          .replace(/\$REPO/g, root)
+          .replace(/\$FILE/g, file ? path.resolve(root, file) : '')
+          .replace(/\$SHA/g, sha || '')
+          .replace(/\$BRANCH/g, branch || '')
+      );
+    }
+    return new Promise((resolve, reject) => {
+      execFile(cmd, parsedArgs, { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 60000 }, (error, stdout, stderr) => {
+        if (error && error.code === 'ENOENT') reject(new Error(`명령을 찾을 수 없습니다: ${cmd}`));
+        else resolve({ exitCode: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout || '', stderr: stderr || (error ? error.message : '') });
+      });
+    });
   }),
   reset: (dir, { ref, mode = 'mixed' }) => mutate(dir, async root => {
     if (!['soft', 'mixed', 'hard'].includes(mode)) throw new Error('Invalid reset mode'); return run(root, ['reset', `--${mode}`, await refExists(root, ref)]);
@@ -306,7 +506,8 @@ const api = {
     for (const [key, setting] of Object.entries({ 'branch.master': master, 'branch.develop': develop, 'prefix.feature': feature, 'prefix.release': release, 'prefix.hotfix': hotfix, 'prefix.versiontag': tag })) await run(root, ['config', '--local', `gitflow.${key}`, setting]);
     return api.gitFlowInfo(root);
   }),
-  gitFlow: (dir, { action, kind, name, version } = {}) => mutate(dir, async root => {
+  gitFlow: (dir, { action, kind, name, version, deleteBranch = true, squash = false, tagMessage = '', push = false, remote = 'origin' } = {}) => mutate(dir, async root => {
+    for (const [label, input] of Object.entries({ deleteBranch, squash, push })) boolean(input, label);
     const info = await api.gitFlowInfo(root); if (!info.configured) throw new Error('Configure Git Flow branches first');
     if (!['feature', 'release', 'hotfix'].includes(kind)) throw new Error('Invalid Git Flow branch type');
     const prefix = info.config[kind];
@@ -315,7 +516,7 @@ const api = {
     if (action === 'start') {
       const suffix = value(name, 'Git Flow name');
       const branch = `${prefix}${suffix}`; await branchName(root, branch);
-      const base = kind === 'feature' ? info.config.develop : info.config.master;
+      const base = kind === 'hotfix' ? info.config.master : info.config.develop;
       const existing = (await api.branches(root)).some(item => !item.remote && item.name === branch);
       if (existing) throw new Error(`Branch already exists: ${branch}`);
       return run(root, ['switch', '-c', branch, base]);
@@ -333,24 +534,65 @@ const api = {
       if (merged) continue;
       const current = (await api.status(root)).branch;
       if (current !== target) await run(root, ['switch', target]);
-      await run(root, ['merge', '--no-ff', '--no-edit', source]);
+      if (squash && kind === 'feature') {
+        await run(root, ['merge', '--squash', source]);
+        await run(root, ['commit', '-m', `Finish ${source}`]);
+      } else {
+        await run(root, ['merge', '--no-ff', '--no-edit', source]);
+      }
     }
-    if (tagName) await run(root, ['tag', '-a', '-m', `${kind} ${version}`, tagName, source]);
+    if (tagName) {
+      const msg = tagMessage && tagMessage.trim() ? textValue(tagMessage, 'tag message') : `${kind} ${version}`;
+      await run(root, ['tag', '-a', '-m', msg, tagName, info.config.master]);
+    }
     if ((await api.status(root)).branch !== info.config.develop) await run(root, ['switch', info.config.develop]);
-    await run(root, ['branch', '-d', '--', source]);
-    return { finished: source, tag: tagName };
+    if (deleteBranch) await run(root, ['branch', squash && kind === 'feature' ? '-D' : '-d', '--', source]);
+    if (push) {
+      value(remote, 'remote');
+      const names = (await run(root, ['remote'])).trim().split('\n').filter(Boolean);
+      if (!names.includes(remote)) throw new Error('Select a configured remote');
+      await run(root, ['push', remote, ...baseTargets, ...(tagName ? [tagName] : [])]);
+    }
+    return { finished: source, tag: tagName, deleted: deleteBranch, pushed: push };
   }),
   setConfig: (dir, { name, email }) => mutate(dir, async root => { await run(root, ['config', '--local', 'user.name', value(name, 'name')]); await run(root, ['config', '--local', 'user.email', value(email, 'email')]); return api.getConfig(root); })
 };
-for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, { remote = 'origin', ref, refs, prune = false, tags = false, rebase = false, ffOnly = false, forceWithLease = false } = {}) => mutate(dir, async root => {
-  for (const [label, input] of Object.entries({ prune, tags, rebase, ffOnly, forceWithLease })) boolean(input, label);
-  if (rebase && ffOnly) throw new Error('Select rebase or fast-forward-only, not both');
-  if ((command !== 'fetch' && prune) || (command !== 'pull' && (rebase || ffOnly)) || (command !== 'push' && forceWithLease)) throw new Error('Option does not apply to this operation');
-  value(remote, 'remote'); const names = (await run(root, ['remote'])).trim().split('\n'); if (!names.includes(remote)) throw new Error('Select a configured remote');
-  const options = command === 'pull' ? [rebase ? '--rebase' : '--no-rebase', ...(ffOnly ? ['--ff-only'] : [])] : [];
-  if (prune) options.push('--prune'); if (tags) options.push('--tags'); if (forceWithLease) options.push('--force-with-lease');
-  let targets = ref ? [value(ref, 'reference')] : [];
-  if (refs !== undefined) {
+async function buildTransportArgs(root, command, { remote = 'origin', ref, refs, mappings, all = false, prune = false, tags = false, overwriteTags = false, rebase = false, ffOnly = false, noCommit = false, noFf = false, includeLog = false, forceWithLease = false, force = false, setUpstream = false } = {}) {
+  for (const [label, input] of Object.entries({ all, prune, tags, overwriteTags, rebase, ffOnly, noCommit, noFf, includeLog, forceWithLease, force, setUpstream })) boolean(input, label);
+  if (rebase && (ffOnly || noCommit || noFf || includeLog)) throw new Error('Rebase cannot be combined with merge commit or fast-forward-only options');
+  if (ffOnly && (noCommit || noFf)) throw new Error('Fast-forward-only cannot be combined with no-commit or no-ff options');
+  if (force && forceWithLease) throw new Error('Select force or force-with-lease, not both');
+  if ((command !== 'fetch' && (all || prune || overwriteTags)) || (command !== 'pull' && (rebase || ffOnly || noCommit || noFf || includeLog)) || (command !== 'push' && (forceWithLease || force || setUpstream))) throw new Error('Option does not apply to this operation');
+  if (overwriteTags && !tags) throw new Error('Overwrite local tags requires fetching all tags');
+  const names = (await run(root, ['remote'])).trim().split('\n').filter(Boolean);
+  if (all) {
+    if (!names.length) throw new Error('No remotes are configured');
+  } else {
+    value(remote, 'remote');
+    if (!names.includes(remote)) throw new Error('Select a configured remote');
+  }
+  const options = command === 'pull' ? [rebase ? '--rebase' : '--no-rebase', ...(ffOnly ? ['--ff-only'] : []), ...(noCommit ? ['--no-commit'] : []), ...(noFf ? ['--no-ff'] : []), ...(includeLog ? ['--log'] : [])] : [];
+  if (all) options.push('--all');
+  if (prune) options.push('--prune'); if (tags) options.push('--tags'); if (overwriteTags || force) options.push('--force'); if (forceWithLease) options.push('--force-with-lease'); if (setUpstream) options.push('--set-upstream');
+  let targets = !all && ref ? [value(ref, 'reference')] : [];
+  if (mappings !== undefined) {
+    if (command !== 'push' || !Array.isArray(mappings) || !mappings.length || mappings.length > 500) throw new Error('Select one or more branch mappings to push');
+    const local = new Set((await api.branches(root)).filter(branch => !branch.remote).map(branch => branch.name));
+    const unique = new Set();
+    let wantTrack = setUpstream;
+    targets = [];
+    for (const row of mappings) {
+      if (!row || typeof row.local !== 'string') throw new Error('Invalid branch mapping');
+      const localName = value(row.local, 'local branch');
+      const remoteName = row.remoteBranch ? value(row.remoteBranch, 'remote branch') : localName;
+      await branchName(root, remoteName);
+      if (!local.has(localName) || unique.has(localName)) throw new Error('Select distinct local branches only');
+      unique.add(localName);
+      if (row.track) wantTrack = true;
+      targets.push(`refs/heads/${localName}:refs/heads/${remoteName}`);
+    }
+    if (wantTrack && !options.includes('--set-upstream')) options.push('--set-upstream');
+  } else if (refs !== undefined) {
     if (command !== 'push' || !Array.isArray(refs) || !refs.length || refs.length > 500 || refs.some(item => typeof item !== 'string')) throw new Error('Select one or more local branches to push');
     const local = new Set((await api.branches(root)).filter(branch => !branch.remote).map(branch => branch.name));
     const unique = new Set();
@@ -360,8 +602,10 @@ for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, { remote =
       unique.add(name); return `refs/heads/${name}:refs/heads/${name}`;
     });
   }
-  return run(root, [command, ...options, remote, ...targets]);
-});
+  return [command, '--progress', ...options, ...(all ? [] : [remote]), ...targets];
+}
+api.buildTransportArgs = (dir, command, opts) => read(dir, root => buildTransportArgs(root, command, opts));
+for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, opts = {}) => mutate(dir, async root => run(root, await buildTransportArgs(root, command, opts)));
 for (const [method, command] of [['merge', 'merge'], ['rebase', 'rebase'], ['cherryPick', 'cherry-pick'], ['revert', 'revert']]) api[method] = (dir, { ref, action } = {}) => mutate(dir, async root => {
   if (action) { if (!['abort', 'continue', 'skip'].includes(action) || (method === 'merge' && action === 'skip')) throw new Error('Invalid operation action'); return run(root, [command, `--${action}`]); }
   return run(root, [command, ...(['merge', 'revert'].includes(method) ? ['--no-edit'] : []), await refExists(root, ref)]);

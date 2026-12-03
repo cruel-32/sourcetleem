@@ -59,3 +59,20 @@ root의 개발 앱 runtime 확인: 메뉴를 통한 저장소 열기, 기록 선
 ## 0.5.0 이어서 구현한 동작
 
 Push는 로컬 브랜치를 여러 개 골라 한 번에 보낼 수 있고, 태그 push와 force-with-lease 확인을 유지한다. Git Flow는 저장소별 기준 브랜치/prefix를 설정하고 feature/release/hotfix를 시작·완료한다. History는 200건 단위로 다음 묶음을 불러온다. 이 구현은 SourceTree의 전체 push 대화상자, 세부 Git Flow 정책 또는 대규모 목록의 DOM 가상화를 재현하지 않는다. 로컬 Git 검증은 tests/git-service.test.cjs에 있다.
+
+## 0.7.0 이어서 구현한 동작 (Sprint 1)
+
+- Git Flow `release` 시작 브랜치가 `develop`에서 분기하도록 수정했다(`hotfix`만 `master` 분기).
+- 파일 상태 및 커밋 상세 파일 목록에 **Blame(주석)** 뷰어(`GET /api/blame`)를 연결했다.
+- Commit 패널에 **최근 커밋 메시지 드롭다운**(`GET /api/recent-messages`), **커밋 후 즉시 푸시**(`PushImmediately`, 커밋 성공 후 푸시 실패 시 부분 오류 안내), **빈 스테이징 분기 처리**(일반/amend/merge-in-progress), 병합 충돌 시 `.git/MERGE_MSG` 자동 로드를 추가했다.
+- Fetch 대화상자에 **모든 원격 패치(`--all`)**, **로컬 태그 덮어쓰기(`--force`)**, 설정 지속성 및 상호 비활성화를 추가했다.
+- Pull 대화상자에 **원격 브랜치 목록 선택 및 라이브 새로고침**(`GET /api/remote-branches`), `--no-commit`, `--no-ff`, `--log` 옵션, 전략별 충돌 옵션 자동 비활성화 및 설정 지속성을 추가했다.
+- `-`로 시작하는 검색어·스태시·태그 메시지를 허용하고 `public/app.js`의 도달 불가능한 구 코드를 제거했다.
+
+## 1.0.0 이어서 구현한 동작 (Sprint 2–4)
+
+- **Push 대화상자 (`GitPushDialogViewModel` / `SubmoduleCheckDialogViewModel`)**: 로컬→원격 브랜치 매핑 테이블, `Track (-u)`, 전체 선택, Force / Force-with-lease, Push 전 서브모듈 상태 확인 대화상자.
+- **실시간 작업 진행 창 (`ProcessDialogViewModel`)**: `src/processManager.js` 및 `/api/jobs/*` 기반으로 clone/fetch/pull/push/서브모듈 업데이트의 실시간 로그와 취소 버튼 제공.
+- **워크스페이스 & 컨텍스트 메뉴**: 드래그 스플리터, 파일/브랜치/커밋/태그/스태시 우클릭 컨텍스트 메뉴, 미추적 파일 삭제, `.gitignore` 추가, Flat ↔ Tree 전환.
+- **Diff & 이미지 Diff & 리베이스**: Unified/Split Diff, 줄 단위 부분 스테이징, `-w`/`-U` 옵션, 이미지 Diff(나란히/슬라이더/오버레이), 인터랙티브 리베이스 편집기, 8색 브랜치 레인 그래프 및 대용량 윈도우 가상화.
+- **Git Flow / 북마크 허브 / 사용자 지정 액션 / 호스팅·PR / 옵션**: Git Flow 완료 정책(삭제/스쿼시/태그 메시지/푸시), `+` 새 탭 북마크·원격 허브, 사용자 지정 액션, GitHub/GitLab/Bitbucket 계정 및 PR URL 생성, 전역 옵션 및 다크 테마.

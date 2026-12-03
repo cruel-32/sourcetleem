@@ -39,6 +39,13 @@ ipcMain.handle("open-repository-folder",async(event,repo)=>{
   const error = await shell.openPath(repo);
   if(error) throw new Error(error);
 });
+ipcMain.handle("open-external-url",async(event,rawUrl)=>{
+  validateSender(event);
+  if(typeof rawUrl !== "string") throw new Error("Invalid URL");
+  const parsed = new URL(rawUrl);
+  if(!["https:","http:"].includes(parsed.protocol)) throw new Error("Only HTTP(S) URLs are allowed");
+  await shell.openExternal(parsed.toString());
+});
 ipcMain.handle("show-menu",(event,name)=>{
   validateSender(event);
   if(!popupMenus.has(name)) throw new Error("Unknown menu");
@@ -55,9 +62,9 @@ else {
       {label:"파일(&F)",submenu:[command("열기…","open","CmdOrCtrl+O"),command("복제…","clone"),command("새 저장소…","init"),{type:"separator"},{role:"quit",label:"종료"}]},
       {label:"편집",submenu:[{role:"undo"},{role:"redo"},{type:"separator"},{role:"cut"},{role:"copy"},{role:"paste"},{role:"selectAll"}]},
       {label:"보기(&V)",submenu:[command("파일 상태","status","CmdOrCtrl+1"),command("History","history","CmdOrCtrl+2"),command("Search","search","CmdOrCtrl+3"),{type:"separator"},command("새로 고침","refresh","F5"),{label:"화면 다시 불러오기",role:"reload"},{type:"separator"},{role:"resetZoom"},{role:"zoomIn"},{role:"zoomOut"},{role:"togglefullscreen"}]},
-      {label:"저장소(&R)",submenu:[command("Pull…","pull"),command("Push…","push"),command("패치…","fetch"),{type:"separator"},command("저장소 설정…","settings")]},
-      {label:"액션(&A)",submenu:[command("커밋","commit"),command("브랜치…","branch"),command("병합…","merge"),command("스태시…","stash"),command("태그…","tag")]},
-      {label:"도구",submenu:[command("설정…","settings")]},
+      {label:"저장소(&R)",submenu:[command("Pull…","pull"),command("Push…","push"),command("패치…","fetch"),{type:"separator"},command("Pull Request 만들기…","pr"),command("저장소 설정…","settings")]},
+      {label:"액션(&A)",submenu:[command("커밋","commit"),command("브랜치…","branch"),command("병합…","merge"),command("Git Flow…","gitflow"),command("스태시…","stash"),command("태그…","tag"),{type:"separator"},command("사용자 지정 액션…","custom-actions")]},
+      {label:"도구",submenu:[command("옵션 (전역 설정)…","options"),command("사용자 지정 액션…","custom-actions"),command("호스팅 계정…","hosting"),{type:"separator"},command("저장소 설정…","settings")]},
       {label:"도움말",submenu:[{label:"이 앱 정보",click:()=>dialog.showMessageBox(win,{type:"info",title:"SourceTleem",message:"SourceTree 패러디 · 소스틀림",detail:"Atlassian의 공식 SourceTree 앱이 아닙니다. 구현 범위와 검증 결과는 프로젝트 문서를 참고하세요."})}]}
     ];
     Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));

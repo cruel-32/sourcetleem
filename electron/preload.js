@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("electronAPI", {
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   openRepositoryFolder: repo => ipcRenderer.invoke("open-repository-folder", repo),
+  openExternalUrl: url => ipcRenderer.invoke("open-external-url", url),
   showMenu: name => ipcRenderer.invoke("show-menu", name),
   onCommand: callback => {
     const listener = (_event, command) => callback(command);

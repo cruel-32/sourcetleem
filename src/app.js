@@ -4,6 +4,9 @@ const fs = require("fs");
 const crypto = require("crypto");
 const express = require("express");
 const git = require("./gitService");
+const jobs = require("./processManager");
+const store = require("./store");
+const hosting = require("./hostingService");
 
 function createApp() {
   const app = express();
@@ -70,7 +73,14 @@ function createApp() {
   }));
   app.get("/api/status", route(req => git.status(repo(req))));
   app.get("/api/history", route(req => git.history(repo(req), {limit:req.query.limit ? Number(req.query.limit) : 200, skip:req.query.skip ? Number(req.query.skip) : 0, search:req.query.search, ref:req.query.ref})));
-  app.get("/api/diff", route(req => git.diff(repo(req), {path:req.query.path,staged:req.query.staged === "true",commit:req.query.commit})));
+  app.get("/api/diff", route(req => git.diff(repo(req), {
+    path:req.query.path,
+    staged:req.query.staged === "true",
+    commit:req.query.commit,
+    ignoreWhitespace:req.query.ignoreWhitespace === "true",
+    contextLines:req.query.contextLines !== undefined && req.query.contextLines !== "" ? Number(req.query.contextLines) : 3
+  })));
+  app.get("/api/image-diff", route(req => git.imageDiff(repo(req), {path:req.query.path,staged:req.query.staged === "true",commit:req.query.commit})));
   app.get("/api/commit-files", route(req => git.commitFiles(repo(req), req.query.commit)));
   for (const name of ["branches", "remotes", "tags", "stashes"]) app.get("/api/" + name, route(req => git[name](repo(req))));
   app.get("/api/config", route(req => git.getConfig(repo(req))));
@@ -94,10 +104,83 @@ function createApp() {
   app.post("/api/rename-branch", route(req => git.renameBranch(repo(req),req.body)));
   app.post("/api/resolve-conflict", route(req => git.resolveConflict(repo(req),req.body)));
   app.get("/api/file-history", route(req => git.fileHistory(repo(req),{path:req.query.path,limit:req.query.limit ? Number(req.query.limit) : 200})));
+  app.get("/api/blame", route(req => git.blame(repo(req),{path:req.query.path,ref:req.query.ref})));
+  app.get("/api/recent-messages", route(req => git.recentMessages(repo(req),{limit:req.query.limit ? Number(req.query.limit) : 20})));
+  app.get("/api/remote-branches", route(req => git.remoteBranches(repo(req),{remote:req.query.remote})));
   app.get("/api/submodules", route(req => git.submodules(repo(req))));
+  app.get("/api/submodules/push-check", route(req => git.checkSubmodulesForPush(repo(req))));
   app.post("/api/submodules", route(req => git.updateSubmodules(repo(req),req.body)));
   app.get("/api/lfs", route(req => git.lfsInfo(repo(req))));
   app.post("/api/lfs", route(req => git.lfs(repo(req),req.body)));
+  app.post("/api/delete-untracked", route(req => git.deleteUntracked(repo(req),req.body.paths)));
+  app.post("/api/ignore", route(req => git.ignorePaths(repo(req),req.body)));
+  app.post("/api/delete-tag", route(req => git.deleteTag(repo(req),req.body)));
+  app.get("/api/rebase-plan", route(req => git.rebasePlan(repo(req),{base:req.query.base})));
+  app.post("/api/interactive-rebase", route(req => git.interactiveRebase(repo(req),req.body)));
+  app.post("/api/jobs/start", route(async req => {
+    const kind = req.body.kind;
+    if (["fetch", "pull", "push"].includes(kind)) {
+      const dir = repo(req);
+      const args = await git.buildTransportArgs(dir, kind, req.body);
+      return jobs.startGitJob({ label: { fetch: "패치", pull: "Pull", push: "Push" }[kind], cwd: dir, args });
+    }
+    if (kind === "clone") {
+      const target = inputPath(req);
+      const url = typeof req.body.url === "string" ? req.body.url.trim() : "";
+      if (!url || url.includes("\0") || url.startsWith("-")) throw new Error("올바른 원격 저장소 URL을 입력하세요.");
+      try { if (fs.readdirSync(target).length) throw new Error("Clone destination must be empty"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      return jobs.startGitJob({
+        label: "저장소 복제",
+        cwd: path.dirname(target),
+        args: ["clone", "--progress", "--", url, target],
+        onComplete: async () => {
+          const dir = fs.realpathSync(await git.validateRepository(target));
+          repositories.add(dir);
+        }
+      });
+    }
+    if (kind === "submodules") {
+      const dir = repo(req);
+      const recursive = req.body.recursive !== false;
+      const args = ["submodule", "update", "--init", ...(recursive ? ["--recursive"] : [])];
+      return jobs.startGitJob({ label: "서브모듈 업데이트", cwd: dir, args });
+    }
+    throw new Error("지원하지 않는 백그라운드 작업입니다.");
+  }));
+  app.get("/api/jobs", route(() => jobs.listJobs()));
+  app.get("/api/jobs/:id", route(req => jobs.getJob(req.params.id)));
+  app.post("/api/jobs/:id/cancel", route(req => jobs.cancelJob(req.params.id)));
+  app.get("/api/git-info", route(() => git.gitInfo()));
+  app.get("/api/app-store", route(async () => {
+    const data = await store.readStore();
+    return { ...data, hostingAccounts: store.sanitizeAccounts(data.hostingAccounts) };
+  }));
+  app.post("/api/app-settings", route(req => store.updateSettings(req.body || {})));
+  app.post("/api/bookmarks", route(req => store.saveBookmarks(req.body || {})));
+  app.post("/api/custom-actions", route(req => store.saveCustomAction(req.body || {})));
+  app.post("/api/custom-actions/run", route(async req => {
+    const dir = repo(req);
+    const data = await store.readStore();
+    const action = data.customActions.find(a => a.id === req.body.id);
+    if (!action) throw new Error("사용자 지정 액션을 찾을 수 없습니다.");
+    return git.runCustomAction(dir, { command: action.command, args: action.args, file: req.body.file, sha: req.body.sha, branch: req.body.branch });
+  }));
+  app.post("/api/hosting-accounts", route(req => store.saveHostingAccount(req.body || {})));
+  app.get("/api/hosting-repos", route(async req => {
+    const account = await store.getHostingAccountSecret(req.query.accountId);
+    return hosting.listHostingRepos(account, req.query.q || "");
+  }));
+  app.get("/api/pr-url", route(async req => {
+    const dir = repo(req);
+    const remotes = await git.remotes(dir);
+    const status = await git.status(dir);
+    const remote = remotes.find(r => r.name === (req.query.remote || "origin")) || remotes[0];
+    const branch = req.query.branch || status.branch;
+    const url = hosting.buildPullRequestUrl(remote?.url, branch);
+    if (!url) throw new Error("이 원격 저장소에서 Pull Request URL을 생성할 수 없습니다.");
+    return { url };
+  }));
   app.use("/api", (req,res) => res.status(404).json({ok:false,error:"지원하지 않는 API입니다."}));
   app.use(express.static(path.join(__dirname,"..","public")));
   app.use((error,req,res,next) => res.status(400).json({ok:false,error:error.type === "entity.parse.failed" ? "올바른 JSON 요청이 필요합니다." : error.message}));

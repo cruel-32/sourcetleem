@@ -69,8 +69,10 @@ test('Git Flow initializes, starts and finishes feature and release branches', a
     assert.equal((await git.status(dir)).branch, 'develop');
     assert.ok((await git.history(dir)).some(commit => commit.subject === 'feature work'));
     await git.gitFlow(dir, { action: 'start', kind: 'release', name: '1.0.0' });
+    assert.ok((await git.history(dir, { ref: 'release/1.0.0' })).some(commit => commit.subject === 'feature work'), 'release branch must start from develop');
     raw(['commit', '--allow-empty', '-m', 'release work']);
     await git.gitFlow(dir, { action: 'finish', kind: 'release', name: 'release/1.0.0', version: '1.0.0' });
+    assert.ok((await git.history(dir, { ref: master })).some(commit => commit.subject === 'feature work'), 'master must receive develop features on release finish');
     assert.ok((await git.tags(dir)).some(tag => tag.name === 'v1.0.0'));
     assert.ok((await git.branches(dir)).some(branch => !branch.remote && branch.name === 'develop'));
     await assert.rejects(git.gitFlow(dir, { action: 'start', kind: 'feature', name: '../outside' }));
