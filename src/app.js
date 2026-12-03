@@ -69,12 +69,15 @@ function createApp() {
     return {repo:dir};
   }));
   app.get("/api/status", route(req => git.status(repo(req))));
-  app.get("/api/history", route(req => git.history(repo(req), {limit:req.query.limit ? Number(req.query.limit) : 200, search:req.query.search, ref:req.query.ref})));
+  app.get("/api/history", route(req => git.history(repo(req), {limit:req.query.limit ? Number(req.query.limit) : 200, skip:req.query.skip ? Number(req.query.skip) : 0, search:req.query.search, ref:req.query.ref})));
   app.get("/api/diff", route(req => git.diff(repo(req), {path:req.query.path,staged:req.query.staged === "true",commit:req.query.commit})));
   app.get("/api/commit-files", route(req => git.commitFiles(repo(req), req.query.commit)));
   for (const name of ["branches", "remotes", "tags", "stashes"]) app.get("/api/" + name, route(req => git[name](repo(req))));
   app.get("/api/config", route(req => git.getConfig(repo(req))));
   app.post("/api/config", route(req => git.setConfig(repo(req),req.body)));
+  app.get("/api/gitflow", route(req => git.gitFlowInfo(repo(req))));
+  app.post("/api/gitflow/config", route(req => git.configureGitFlow(repo(req),req.body)));
+  app.post("/api/gitflow", route(req => git.gitFlow(repo(req),req.body)));
   for (const name of ["stage","unstage","discard"]) app.post("/api/" + name, route(req => git[name](repo(req),req.body.paths)));
   app.post("/api/checkout", route(req => git.checkout(repo(req),req.body.ref)));
   app.post("/api/branch", route(req => git.createBranch(repo(req),req.body)));

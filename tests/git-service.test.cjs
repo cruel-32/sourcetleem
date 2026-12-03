@@ -43,7 +43,33 @@ test('History remains topological when commit timestamps are reversed', async ()
     for (const [message, date] of [['parent', '2030-01-01T12:00:00Z'], ['child', '2020-01-01T12:00:00Z']]) {
       execFileSync('git', ['commit', '--allow-empty', '-m', message], { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
     }
+    assert.deepEqual((await git.history(dir, { limit: 1, skip: 1 })).map(commit => commit.subject), ['parent']);
+    await assert.rejects(git.history(dir, { skip: -1 }));
     const history = await git.history(dir); assert.equal(history[0].subject, 'child'); assert.equal(history[1].subject, 'parent');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('Git Flow initializes, starts and finishes feature and release branches', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rea-git-flow-'));
+  const raw = (args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    await git.init(dir); await git.setConfig(dir, { name: 'Flow Test', email: 'flow@example.invalid' });
+    await fs.writeFile(path.join(dir, 'base.txt'), 'base\n'); await git.stage(dir, ['base.txt']); await git.commit(dir, { message: 'base' });
+    const master = (await git.status(dir)).branch;
+    await git.configureGitFlow(dir, { master, develop: 'develop' });
+    assert.equal((await git.gitFlowInfo(dir)).configured, true);
+    await git.gitFlow(dir, { action: 'start', kind: 'feature', name: 'search' });
+    assert.equal((await git.status(dir)).branch, 'feature/search');
+    raw(['commit', '--allow-empty', '-m', 'feature work']);
+    await git.gitFlow(dir, { action: 'finish', kind: 'feature', name: 'feature/search' });
+    assert.equal((await git.status(dir)).branch, 'develop');
+    assert.ok((await git.history(dir)).some(commit => commit.subject === 'feature work'));
+    await git.gitFlow(dir, { action: 'start', kind: 'release', name: '1.0.0' });
+    raw(['commit', '--allow-empty', '-m', 'release work']);
+    await git.gitFlow(dir, { action: 'finish', kind: 'release', name: 'release/1.0.0', version: '1.0.0' });
+    assert.ok((await git.tags(dir)).some(tag => tag.name === 'v1.0.0'));
+    assert.ok((await git.branches(dir)).some(branch => !branch.remote && branch.name === 'develop'));
+    await assert.rejects(git.gitFlow(dir, { action: 'start', kind: 'feature', name: '../outside' }));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
@@ -198,7 +224,10 @@ test('Local remote workflows, worktrees, hooks and patch staging use Git semanti
     const custom = (await git.history(clone, { limit: 1 }))[0]; assert.equal(custom.author, 'Custom Author'); assert.equal(custom.email, 'custom@example.invalid');
     assert.match(raw(clone, ['log', '-1', '--format=%B']), /Signed-off-by: Clone Test <clone@example.invalid>/);
     await fs.unlink(hook);
-    await git.push(clone, { ref: branch, forceWithLease: true }); await git.fetch(source, { prune: true, tags: true }); await git.pull(source, { ref: branch, ffOnly: true });
+    await git.createBranch(clone, { name: 'secondary' });
+    await git.push(clone, { refs: [branch, 'secondary'], forceWithLease: true });
+    assert.match(raw(remote, ['show-ref', '--heads']), /refs\/heads\/secondary/);
+    await git.fetch(source, { prune: true, tags: true }); await git.pull(source, { ref: branch, ffOnly: true });
     await git.pull(source, { ref: branch, rebase: true });
     assert.equal((await fs.readFile(path.join(source, 'file.txt'), 'utf8')).replace(/\r\n/g, '\n'), 'two\n');
     raw(source, ['worktree', 'add', '-b', 'linked', worktree]);

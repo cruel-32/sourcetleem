@@ -54,3 +54,8 @@
 메뉴/탭/도구 모음/사이드바/분리 staging/기록 상세 배치를 반영했다. 선택 파일 staging, 검색, 설정 탭, 서브모듈과 LFS 기본 관리, fetch prune/tags, pull rebase/ff-only, push force-with-lease/tags, commit signoff/sign/noVerify/custom author를 구현했다. 위 표의 구현 의무 중 일부가 반영된 것이며 전체 구현 완료를 의미하지 않는다.
 
 root의 개발 앱 runtime 확인: 메뉴를 통한 저장소 열기, 기록 선택 시 첫 파일 diff, 선택 stage/unstage, LFS 및 서브모듈 조회 탭, Ctrl+3 검색과 빈 검색 결과 정상 표시. 정상 원본 History에서는 작업 복사본 행과 커밋 행, 좌측 metadata/파일 및 우측 diff 배치를 확인했다. 원본 다중 브랜치 push 편집기, 모든 전송 옵션/기본값 지속성, 즉시 push, 호스팅 PR 및 픽셀 단위 일치는 남아 있다.
+
+
+## 0.5.0 이어서 구현한 동작
+
+Push는 로컬 브랜치를 여러 개 골라 한 번에 보낼 수 있고, 태그 push와 force-with-lease 확인을 유지한다. Git Flow는 저장소별 기준 브랜치/prefix를 설정하고 feature/release/hotfix를 시작·완료한다. History는 200건 단위로 다음 묶음을 불러온다. 이 구현은 SourceTree의 전체 push 대화상자, 세부 Git Flow 정책 또는 대규모 목록의 DOM 가상화를 재현하지 않는다. 로컬 Git 검증은 tests/git-service.test.cjs에 있다.

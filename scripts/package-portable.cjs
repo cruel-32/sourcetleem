@@ -7,7 +7,7 @@ const root = path.resolve(__dirname,'..');
 
 async function main() {
   const output = path.join(root,'dist','SourceTleem');
-  try { await fs.access(output); throw new Error('dist/SourceTleem already exists. Move it before creating a new package.'); }
+  try { await fs.access(output); if(!process.argv.includes('--replace')) throw new Error('dist/SourceTleem already exists. Pass --replace to rebuild the generated portable package.'); await fs.rm(output,{recursive:true,force:true}); }
   catch(error) { if(error.code !== 'ENOENT') throw error; }
   const runtime = path.join(root,'node_modules','electron','dist');
   await fs.access(path.join(runtime,'electron.exe'));

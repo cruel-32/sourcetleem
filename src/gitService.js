@@ -67,10 +67,10 @@ const api = {
     }
     return result;
   }),
-  history: (dir, { limit = 200, search, ref } = {}) => read(dir, async root => {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 5000) throw new Error('Invalid history limit');
+  history: (dir, { limit = 200, skip = 0, search, ref } = {}) => read(dir, async root => {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5000 || !Number.isInteger(skip) || skip < 0 || skip > 1000000) throw new Error('Invalid history page');
     try { await refExists(root, ref || 'HEAD'); } catch (error) { if (!ref && (await api.status(root)).unborn) return []; throw error; }
-    const args = ['log', '--topo-order', `--max-count=${limit}`, '--date=iso-strict', '--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%aI%x00%D%x00', '-z'];
+    const args = ['log', '--topo-order', `--max-count=${limit}`, ...(skip ? [`--skip=${skip}`] : []), '--date=iso-strict', '--format=%H%x00%P%x00%s%x00%an%x00%ae%x00%aI%x00%D%x00', '-z'];
     if (search) args.push('--fixed-strings', `--grep=${value(search, 'search')}`);
     args.push(ref ? value(ref, 'revision') : '--all', '--');
     const fields = (await run(root, args)).split('\0'); const result = [];
@@ -263,16 +263,80 @@ const api = {
     const get = async key => { try { return (await run(root, ['config', '--get', key])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
     return { name: await get('user.name'), email: await get('user.email') };
   }),
+  gitFlowInfo: dir => read(dir, async root => {
+    const get = async key => { try { return (await run(root, ['config', '--get', `gitflow.${key}`])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
+    const config = { master: await get('branch.master'), develop: await get('branch.develop'), feature: await get('prefix.feature'), release: await get('prefix.release'), hotfix: await get('prefix.hotfix'), tag: await get('prefix.versiontag') };
+    return { configured: !!(config.master && config.develop), config };
+  }),
+  configureGitFlow: (dir, { master, develop, feature = 'feature/', release = 'release/', hotfix = 'hotfix/', tag = 'v' }) => mutate(dir, async root => {
+    for (const [key, input] of Object.entries({ master, develop, feature, release, hotfix, tag })) value(input, `Git Flow ${key}`);
+    await branchName(root, master); await branchName(root, develop);
+    const branches = new Set((await api.branches(root)).filter(branch => !branch.remote).map(branch => branch.name));
+    if (!branches.has(master)) throw new Error(`Base branch does not exist: ${master}`);
+    if (!branches.has(develop)) await run(root, ['branch', develop, master]);
+    for (const prefix of [feature, release, hotfix]) {
+      if (/[\0\r\n]/.test(prefix) || !prefix.endsWith('/') || prefix.includes('..') || prefix.startsWith('-')) throw new Error('Git Flow prefixes must be safe folder prefixes ending in /');
+      await run(root, ['check-ref-format', `refs/heads/${prefix}probe`]);
+    }
+    if (/[\0\r\n]/.test(tag) || tag.startsWith('-')) throw new Error('Invalid Git Flow tag prefix');
+    for (const [key, setting] of Object.entries({ 'branch.master': master, 'branch.develop': develop, 'prefix.feature': feature, 'prefix.release': release, 'prefix.hotfix': hotfix, 'prefix.versiontag': tag })) await run(root, ['config', '--local', `gitflow.${key}`, setting]);
+    return api.gitFlowInfo(root);
+  }),
+  gitFlow: (dir, { action, kind, name, version } = {}) => mutate(dir, async root => {
+    const info = await api.gitFlowInfo(root); if (!info.configured) throw new Error('Configure Git Flow branches first');
+    if (!['feature', 'release', 'hotfix'].includes(kind)) throw new Error('Invalid Git Flow branch type');
+    const prefix = info.config[kind];
+    const cleanStatus = await api.status(root);
+    if (cleanStatus.files.length) throw new Error('Commit or stash working changes before using Git Flow');
+    if (action === 'start') {
+      const suffix = value(name, 'Git Flow name');
+      const branch = `${prefix}${suffix}`; await branchName(root, branch);
+      const base = kind === 'feature' ? info.config.develop : info.config.master;
+      const existing = (await api.branches(root)).some(item => !item.remote && item.name === branch);
+      if (existing) throw new Error(`Branch already exists: ${branch}`);
+      return run(root, ['switch', '-c', branch, base]);
+    }
+    if (action !== 'finish') throw new Error('Invalid Git Flow action');
+    const source = value(name, 'Git Flow branch');
+    if (!source.startsWith(prefix) || source.length <= prefix.length) throw new Error(`Check out a ${kind} branch before finishing it`);
+    if (!(await api.branches(root)).some(item => !item.remote && item.name === source)) throw new Error(`Branch does not exist: ${source}`);
+    const baseTargets = kind === 'feature' ? [info.config.develop] : [info.config.master, info.config.develop];
+    const tagName = kind === 'feature' ? '' : `${info.config.tag}${value(version, 'release version')}`;
+    if (tagName) { await run(root, ['check-ref-format', `refs/tags/${tagName}`]); try { await run(root, ['show-ref', '--verify', '--quiet', `refs/tags/${tagName}`]); throw new Error(`Tag already exists: ${tagName}`); } catch (error) { if (error.message.startsWith('Tag already exists:')) throw error; if (error.code !== 1) throw error; } }
+    for (const target of baseTargets) {
+      let merged = true;
+      try { await run(root, ['merge-base', '--is-ancestor', source, target]); } catch (error) { if (error.code === 1) merged = false; else throw error; }
+      if (merged) continue;
+      const current = (await api.status(root)).branch;
+      if (current !== target) await run(root, ['switch', target]);
+      await run(root, ['merge', '--no-ff', '--no-edit', source]);
+    }
+    if (tagName) await run(root, ['tag', '-a', '-m', `${kind} ${version}`, tagName, source]);
+    if ((await api.status(root)).branch !== info.config.develop) await run(root, ['switch', info.config.develop]);
+    await run(root, ['branch', '-d', '--', source]);
+    return { finished: source, tag: tagName };
+  }),
   setConfig: (dir, { name, email }) => mutate(dir, async root => { await run(root, ['config', '--local', 'user.name', value(name, 'name')]); await run(root, ['config', '--local', 'user.email', value(email, 'email')]); return api.getConfig(root); })
 };
-for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, { remote = 'origin', ref, prune = false, tags = false, rebase = false, ffOnly = false, forceWithLease = false } = {}) => mutate(dir, async root => {
+for (const command of ['fetch', 'pull', 'push']) api[command] = (dir, { remote = 'origin', ref, refs, prune = false, tags = false, rebase = false, ffOnly = false, forceWithLease = false } = {}) => mutate(dir, async root => {
   for (const [label, input] of Object.entries({ prune, tags, rebase, ffOnly, forceWithLease })) boolean(input, label);
   if (rebase && ffOnly) throw new Error('Select rebase or fast-forward-only, not both');
   if ((command !== 'fetch' && prune) || (command !== 'pull' && (rebase || ffOnly)) || (command !== 'push' && forceWithLease)) throw new Error('Option does not apply to this operation');
   value(remote, 'remote'); const names = (await run(root, ['remote'])).trim().split('\n'); if (!names.includes(remote)) throw new Error('Select a configured remote');
   const options = command === 'pull' ? [rebase ? '--rebase' : '--no-rebase', ...(ffOnly ? ['--ff-only'] : [])] : [];
   if (prune) options.push('--prune'); if (tags) options.push('--tags'); if (forceWithLease) options.push('--force-with-lease');
-  return run(root, [command, ...options, remote, ...(ref ? [value(ref, 'reference')] : [])]);
+  let targets = ref ? [value(ref, 'reference')] : [];
+  if (refs !== undefined) {
+    if (command !== 'push' || !Array.isArray(refs) || !refs.length || refs.length > 500 || refs.some(item => typeof item !== 'string')) throw new Error('Select one or more local branches to push');
+    const local = new Set((await api.branches(root)).filter(branch => !branch.remote).map(branch => branch.name));
+    const unique = new Set();
+    targets = refs.map(name => {
+      value(name, 'local branch');
+      if (!local.has(name) || unique.has(name)) throw new Error('Select distinct local branches only');
+      unique.add(name); return `refs/heads/${name}:refs/heads/${name}`;
+    });
+  }
+  return run(root, [command, ...options, remote, ...targets]);
 });
 for (const [method, command] of [['merge', 'merge'], ['rebase', 'rebase'], ['cherryPick', 'cherry-pick'], ['revert', 'revert']]) api[method] = (dir, { ref, action } = {}) => mutate(dir, async root => {
   if (action) { if (!['abort', 'continue', 'skip'].includes(action) || (method === 'merge' && action === 'skip')) throw new Error('Invalid operation action'); return run(root, [command, `--${action}`]); }
