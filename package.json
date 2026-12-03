@@ -1,8 +1,9 @@
 {
-  "name": "hybrid-git-engine",
-  "version": "0.3.0",
+  "name": "sourcetleem",
+  "productName": "SourceTleem",
+  "version": "0.4.0",
   "private": true,
-  "description": "SourceTree 동작을 참고한 독립 Node.js/Electron Git 데스크톱 클라이언트",
+  "description": "SourceTree parody Git client — 소스틀림",
   "type": "commonjs",
   "main": "electron/main.js",
   "scripts": {

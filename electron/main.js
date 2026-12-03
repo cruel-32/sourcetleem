@@ -2,6 +2,8 @@
 const path = require("path");
 const {app, BrowserWindow, ipcMain, dialog, Menu, shell} = require("electron");
 const {createApp} = require("../src/app");
+app.setName("SourceTleem");
+app.setAppUserModelId("dev.sourcetleem.app");
 let server, win, appUrl, webApp;
 const popupMenus = new Map();
 function startServer() {
@@ -15,7 +17,7 @@ function startServer() {
   });
 }
 function createWindow() {
-  win = new BrowserWindow({width:1380,height:900,minWidth:940,minHeight:620,backgroundColor:"#ffffff",title:"SourceTree Node",titleBarStyle:"hidden",titleBarOverlay:{color:"#0747a6",symbolColor:"#ffffff",height:24},autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.js"),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win = new BrowserWindow({width:1380,height:900,minWidth:940,minHeight:620,backgroundColor:"#ffffff",title:"SourceTleem",titleBarStyle:"hidden",titleBarOverlay:{color:"#0747a6",symbolColor:"#ffffff",height:24},autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,"preload.js"),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
   win.webContents.on("will-navigate",(event,url)=> {if(new URL(url).origin !== appUrl) event.preventDefault();});
   win.webContents.session.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
@@ -56,7 +58,7 @@ else {
       {label:"저장소(&R)",submenu:[command("Pull…","pull"),command("Push…","push"),command("패치…","fetch"),{type:"separator"},command("저장소 설정…","settings")]},
       {label:"액션(&A)",submenu:[command("커밋","commit"),command("브랜치…","branch"),command("병합…","merge"),command("스태시…","stash"),command("태그…","tag")]},
       {label:"도구",submenu:[command("설정…","settings")]},
-      {label:"도움말",submenu:[{label:"이 앱 정보",click:()=>dialog.showMessageBox(win,{type:"info",title:"SourceTree Node",message:"SourceTree 동작을 참고한 독립 Node.js 구현",detail:"Atlassian의 공식 SourceTree 앱이 아닙니다. 구현 범위와 검증 결과는 프로젝트 문서를 참고하세요."})}]}
+      {label:"도움말",submenu:[{label:"이 앱 정보",click:()=>dialog.showMessageBox(win,{type:"info",title:"SourceTleem",message:"SourceTree 패러디 · 소스틀림",detail:"Atlassian의 공식 SourceTree 앱이 아닙니다. 구현 범위와 검증 결과는 프로젝트 문서를 참고하세요."})}]}
     ];
     Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));
     ['file','edit','view','repository','actions','tools','help'].forEach((name,index)=>popupMenus.set(name,Menu.buildFromTemplate(menuTemplate[index].submenu)));

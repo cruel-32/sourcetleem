@@ -7,4 +7,4 @@ if not exist "node_modules\electron\dist\electron.exe" (
   pause
   exit /b 1
 )
-start "SourceTree Node" "node_modules\electron\dist\electron.exe" .
+start "SourceTleem" "node_modules\electron\dist\electron.exe" .

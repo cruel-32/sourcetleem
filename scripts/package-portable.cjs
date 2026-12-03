@@ -6,14 +6,14 @@ const path = require('node:path');
 const root = path.resolve(__dirname,'..');
 
 async function main() {
-  const output = path.join(root,'dist','SourceTreeNode');
-  try { await fs.access(output); throw new Error('dist/SourceTreeNode already exists. Move it before creating a new package.'); }
+  const output = path.join(root,'dist','SourceTleem');
+  try { await fs.access(output); throw new Error('dist/SourceTleem already exists. Move it before creating a new package.'); }
   catch(error) { if(error.code !== 'ENOENT') throw error; }
   const runtime = path.join(root,'node_modules','electron','dist');
   await fs.access(path.join(runtime,'electron.exe'));
   await fs.mkdir(path.dirname(output),{recursive:true});
   await fs.cp(runtime,output,{recursive:true});
-  await fs.rename(path.join(output,'electron.exe'),path.join(output,'SourceTreeNode.exe'));
+  await fs.rename(path.join(output,'electron.exe'),path.join(output,'SourceTleem.exe'));
   const app = path.join(output,'resources','app');
   await fs.mkdir(app,{recursive:true});
   for(const name of ['src','public','electron']) await fs.cp(path.join(root,name),path.join(app,name),{recursive:true});
@@ -36,7 +36,7 @@ async function main() {
   }
   await dependency('express',root);
   for(const document of ['README.md','RECONSTRUCTION.md','GUI-PARITY.md']) await fs.copyFile(path.join(root,document),path.join(output,document));
-  await fs.writeFile(path.join(output,'START-HERE.txt'),'Run SourceTreeNode.exe. Git for Windows must be installed and available on PATH.\r\nIndependent Node.js implementation; not an official Atlassian product.\r\n');
+  await fs.writeFile(path.join(output,'START-HERE.txt'),'Run SourceTleem.exe. Git for Windows must be installed and available on PATH.\r\nSourceTleem (소스틀림) is an independent SourceTree parody; it is not an official Atlassian product.\r\n');
   console.log(output);
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

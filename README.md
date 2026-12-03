@@ -9,7 +9,7 @@ Git for Windows가 설치되어 PATH에서 실행 가능해야 합니다. Git Cr
 - 개발 환경: Node.js 22 이상에서 `npm ci`, `npm run electron`.
 - 기존 의존성이 있는 Windows 환경: `run.cmd` 더블클릭.
 - 웹 모드: `npm start` 후 http://127.0.0.1:4178.
-- 포터블 패키지: `npm run build:portable` 후 `dist/SourceTreeNode/SourceTreeNode.exe`. Node.js 설치는 불필요하지만 Git은 필요합니다.
+- 포터블 패키지: `npm run build:portable` 후 `dist/SourceTleem/SourceTleem.exe`. Node.js 설치는 불필요하지만 Git은 필요합니다.
 - 테스트: `npm test`.
 
 Electron은 127.0.0.1:4179를 사용하며 중복 앱 실행을 방지합니다. 고정 origin으로 저장소 탭과 커밋 초안을 재실행 후에도 유지합니다. 포트가 점유된 경우 시작 오류를 표시합니다.

@@ -201,7 +201,7 @@ function setupChrome(){
     document.body.classList.add('native-desktop');
     const header=document.querySelector('header');const menu=el('nav',undefined,'native-menu');menu.setAttribute('aria-label','앱 메뉴');
     for(const [name,label]of [['file','파일'],['edit','편집'],['view','보기'],['repository','저장소'],['actions','액션'],['tools','도구'],['help','도움말']])menu.append(button(label,()=>window.electronAPI.showMenu(name)));
-    header.prepend(menu);$('engine-label').textContent='SourceTree Node · 독립 Git 클라이언트';
+    header.prepend(menu);$('engine-label').replaceChildren(document.createTextNode('SourceTlee'),Object.assign(el('span','m','brand-m'),{ariaHidden:'true'}),document.createTextNode(' · 소스틀림'));
   }
   document.querySelector('.empty-icon').replaceChildren(icon('branch'));const toolbar=document.querySelector('.toolbar');toolbar.replaceChildren();
   const labels={commit:'커밋',pull:'Pull',push:'Push',fetch:'패치',branch:'브랜치',merge:'병합',stash:'스태시',discard:'폐기',tag:'태그',remote:'원격',explorer:'탐색기',settings:'설정'};
