@@ -3,209 +3,81 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SourceTleem (소스틀림) — Windows · macOS Git GUI 클라이언트 다운로드</title>
+  <meta name="theme-color" content="#080f20">
+  <meta name="description" content="소스틀림 — 변경 사항부터 커밋, 브랜치, 원격 저장소까지. Windows와 macOS를 위한 무료 오픈소스 Git GUI 클라이언트.">
+  <title>SourceTleem — Git의 흐름을 한눈에.</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <style>
-    :root {
-      --bg: #f6f8fc;
-      --surface: #ffffff;
-      --text: #172b4d;
-      --muted: #5e6c84;
-      --border: #dfe5ef;
-      --primary: #0052cc;
-      --primary-hover: #0747a6;
-      --accent: #00b8d9;
-      --warn-bg: #fff8e6;
-      --warn-border: #f5d487;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #11161f;
-        --surface: #19202c;
-        --text: #e6edf7;
-        --muted: #98a6bc;
-        --border: #2a3444;
-        --primary: #2684ff;
-        --primary-hover: #4c9aff;
-        --warn-bg: #2a2414;
-        --warn-border: #614d1c;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.65;
-    }
-    .wrap { max-width: 960px; margin: 0 auto; padding: 36px 20px 64px; }
-    header {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 42px;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
-    .brand img { width: 38px; height: 38px; }
-    .brand strong { font-size: 20px; letter-spacing: -0.3px; }
-    .nav-links { display: flex; gap: 16px; font-size: 14px; }
-    .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; }
-    .nav-links a:hover { color: var(--primary); }
-
-    .hero {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 44px 36px;
-      text-align: center;
-      box-shadow: 0 12px 36px rgba(7, 71, 166, 0.08);
-    }
-    .hero-icon { width: 88px; height: 88px; margin-bottom: 14px; filter: drop-shadow(0 8px 18px rgba(7, 71, 166, 0.25)); }
-    .version-pill {
-      display: inline-block;
-      background: rgba(38, 132, 255, 0.12);
-      color: var(--primary);
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 12px;
-      border-radius: 999px;
-      margin-bottom: 14px;
-    }
-    h1 { margin: 0 0 12px; font-size: 34px; letter-spacing: -0.6px; }
-    .subtitle { max-width: 620px; margin: 0 auto 28px; color: var(--muted); font-size: 16px; }
-    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 18px; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 13px 24px; border-radius: 8px; font-size: 15px; font-weight: 600;
-      text-decoration: none; transition: transform .08s ease, background .15s ease;
-    }
-    .btn:active { transform: translateY(1px); }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { border-color: var(--primary); color: var(--primary); }
-    .meta-note { font-size: 12px; color: var(--muted); }
-
-    .notice {
-      margin-top: 24px;
-      background: var(--warn-bg);
-      border: 1px solid var(--warn-border);
-      border-radius: 10px;
-      padding: 16px 20px;
-      font-size: 13px;
-      text-align: left;
-    }
-    .notice strong { display: block; margin-bottom: 4px; }
-    .notice ul { margin: 6px 0 0; padding-left: 18px; }
-
-    h2 { margin: 44px 0 16px; font-size: 22px; letter-spacing: -0.3px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-    }
-    .card h3 { margin: 0 0 8px; font-size: 15px; }
-    .card p { margin: 0; font-size: 13px; color: var(--muted); }
-
-    .release-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px 24px;
-      font-size: 13px;
-    }
-    .release-notes { white-space: pre-wrap; color: var(--muted); margin-top: 8px; font-family: inherit; }
-
-    footer {
-      margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border);
-      font-size: 12px; color: var(--muted); text-align: center;
-    }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./landing.css">
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <a class="brand" href="./">
-        <img src="./icon.svg" alt="SourceTleem">
-        <strong>SourceTleem</strong>
-      </a>
-      <nav class="nav-links">
-        <a href="https://github.com/cruel-32/sourcetleem/releases">릴리즈</a>
-        <a href="https://github.com/cruel-32/sourcetleem/blob/main/CHANGELOG.md">변경 이력</a>
-        <a href="https://github.com/cruel-32/sourcetleem">GitHub</a>
-      </nav>
-    </header>
-
-    <section class="hero">
-      <img class="hero-icon" src="./icon.svg" alt="SourceTleem 아이콘">
-      <div><span id="version-pill" class="version-pill">Windows · macOS · 최신 버전 확인 중…</span></div>
-      <h1>SourceTleem (소스틀림)</h1>
-      <p class="subtitle">
-        익숙한 분리형 스테이징과 브랜치 그래프, 인터랙티브 리베이스, 이미지 Diff, Git Flow까지 갖춘
-        독립 Windows · macOS Git GUI 클라이언트입니다.
-      </p>
-      <p><label for="download-platform">다운로드 운영체제 </label><select id="download-platform"><option value="win">Windows (x64)</option><option value="mac">macOS</option></select></p>
-      <div class="cta-row">
-        <a id="btn-setup" class="btn btn-primary" href="https://github.com/cruel-32/sourcetleem/releases/latest">
-          ⬇ Windows 설치 파일 다운로드 (자동 업데이트)
-        </a>
-        <a id="btn-portable" class="btn btn-secondary" href="https://github.com/cruel-32/sourcetleem/releases/latest">
-          무설치 포터블 (.exe)
-        </a>
+  <header class="navigation">
+    <nav class="container nav-inner" aria-label="주 메뉴">
+      <a class="brand" href="./"><img src="./icon.svg" alt="" width="34" height="34">SourceTleem<span>소스틀림</span></a>
+      <div class="nav-links"><a href="#features">주요 기능</a><a href="#installation">설치 안내</a><a href="https://github.com/cruel-32/sourcetleem">GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h14v-4M13 5h6v6M10 14 19 5"/></svg></a></div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero container" aria-labelledby="hero-title">
+      <div class="hero-brand"><img src="./icon.svg" width="76" height="76" alt=""><span>Git, 조금 더 선명하게.</span></div>
+      <h1 id="hero-title">코드는 달라도,<br>흐름은 한눈에.</h1>
+      <p class="hero-description">작은 변경 하나부터 복잡한 브랜치까지.<br>익숙한 화면에서 Git 작업의 다음 단계를 찾아보세요.</p>
+      <div class="download-panel" id="download">
+        <div class="platform-switch" role="group" aria-label="다운로드 운영체제 선택">
+          <button id="platform-win" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" class="os-icon"><path d="m3 5 8-1v7H3zm10-1 8-1v8h-8zM3 13h8v7l-8-1zm10 0h8v8l-8-1z"/></svg>Windows<span id="detected-win" class="detected" hidden>현재 OS</span></button>
+          <button id="platform-mac" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" class="os-icon"><path d="M16.4 12.7c0-2.2 1.8-3.3 1.9-3.4-1-1.5-2.6-1.7-3.2-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.8-1.5 0-2.8.9-3.6 2.2-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.6.7 2.8.7 1.1 0 1.9-1.1 2.6-2.1.5-.7.9-1.5 1.1-2.3-.1-.1-2.2-1-2.2-3.4zM14.3 5.8c.6-.7 1-1.7.9-2.8-.9.1-2 .6-2.6 1.3-.6.6-1 1.7-.9 2.7 1 .1 2-.5 2.6-1.2z"/></svg>macOS<span id="detected-mac" class="detected" hidden>현재 OS</span></button>
+        </div>
+        <div class="download-content" aria-live="polite">
+          <div class="download-links">
+            <a id="btn-setup" class="download-button primary" href="https://github.com/cruel-32/sourcetleem/releases/latest">Windows 설치 파일 (.exe)</a>
+            <a id="btn-portable" class="download-button secondary" href="https://github.com/cruel-32/sourcetleem/releases/latest">무설치 포터블 (.exe)</a>
+          </div>
+          <p id="release-meta" class="download-note">Windows 10 / 11 (x64) · Git for Windows 필요</p>
+        </div>
+        <div class="download-footer"><span id="version-pill">최신 버전 확인 중…</span><a href="https://github.com/cruel-32/sourcetleem/releases">모든 릴리즈</a></div>
       </div>
-      <div id="release-meta" class="meta-note">Windows 10 / 11 (x64) · Git for Windows 필요</div>
+      <p class="hero-footnote"><span class="license-mark">MIT</span> 무료 오픈소스 <span class="separator">/</span> Windows &amp; macOS <span class="separator">/</span> 당신의 Git 설정 그대로</p>
+    </section>
 
-      <div class="notice">
-        <strong>설치 전 참고 사항</strong>
-        <ul>
-          <li><strong>오픈소스 (MIT License)</strong>: SourceTleem은 <a href="https://github.com/cruel-32/sourcetleem/blob/main/LICENSE" target="_blank" rel="noopener">MIT 라이선스</a>로 공개된 무료 오픈소스 소프트웨어입니다.</li>
-          <li id="notice-git"><strong>Git for Windows 필수</strong>: 아직 설치되어 있지 않다면 <a href="https://git-scm.com/download/win" target="_blank" rel="noopener">git-scm.com</a>에서 먼저 설치하세요.</li>
-          <li id="notice-security"><strong>Windows SmartScreen 경고</strong>: 코드 서명이 없는 오픈소스 빌드이므로 최초 실행 시 파란 경고창이 뜰 수 있습니다. <b>추가 정보 → 실행</b>을 누르면 정상 설치됩니다.</li>
-          <li id="notice-update"><strong>자동 업데이트</strong>: Windows 설치형과 포터블에서 지원합니다. macOS 빌드는 Developer ID 서명·공증 전까지 새 버전을 다운로드하여 설치해 주세요.</li>
-        </ul>
+    <section class="showcase container" aria-label="Git 작업 화면 구성 미리보기">
+      <div class="workspace">
+        <div class="window-top"><span class="window-dots"><i></i><i></i><i></i></span><span>SourceTleem</span><span class="window-repo">my-project</span></div>
+        <div class="workspace-toolbar"><span class="repo-tab"><img src="./icon.svg" width="19" height="19" alt="">my-project</span><span class="toolbar-item">↓ Fetch</span><span class="toolbar-item">↓ Pull</span><span class="toolbar-item">↑ Push</span><span class="branch-label">⑂ main</span></div>
+        <div class="workspace-body">
+          <aside class="workspace-sidebar"><span class="sidebar-heading">작업 공간</span><span class="sidebar-selected">파일 상태 <b>3</b></span><span>커밋 기록</span><span>검색</span><span class="sidebar-heading">브랜치</span><span class="branch-current">⑂ main</span><span>⑂ feature / landing</span><span class="sidebar-heading">원격 저장소</span><span>◉ origin</span><span class="sidebar-heading">태그</span><span>◇ v0.1.5</span></aside>
+          <div class="workspace-main">
+            <div class="changes-head">변경 사항 <span>3 files changed</span></div>
+            <div class="file-list"><div><span class="file-status">M</span> docs / index.html <span class="file-added">+24</span><span class="file-removed">−8</span></div><div><span class="file-status">M</span> docs / landing.css <span class="file-added">+86</span><span class="file-removed">−12</span></div><div><span class="file-status added">A</span> docs / download.js <span class="file-added">+32</span></div></div>
+            <div class="diff-title">docs / index.html <span>변경 내용</span></div>
+            <div class="code-diff"><div><span>18</span> &lt;section class="hero"&gt;</div><div class="deleted"><span>19</span> − &lt;h1&gt;Hello, Git.&lt;/h1&gt;</div><div class="inserted"><span>19</span> + &lt;h1&gt;코드는 달라도,&lt;/h1&gt;</div><div class="inserted"><span>20</span> + &lt;p&gt;흐름은 한눈에.&lt;/p&gt;</div><div><span>21</span> &lt;/section&gt;</div></div>
+            <div class="commit-box"><span>더 나은 작업 흐름을 위한 첫 커밋</span><span class="commit-action">커밋</span></div>
+          </div>
+          <aside class="history-panel"><div class="history-title">브랜치의 흐름까지.</div><p>변경의 시작과 끝을<br>하나의 그래프로.</p><svg class="commit-graph" viewBox="0 0 200 220" fill="none" aria-hidden="true"><path d="M58 12v196" stroke="#55a3ff" stroke-width="3"/><path d="M58 45c0 24 58 12 58 44v35c0 28-58 23-58 52" stroke="#b9a1ff" stroke-width="3"/><g fill="#101d35" stroke="#55a3ff" stroke-width="3"><circle cx="58" cy="24" r="6"/><circle cx="58" cy="66" r="6"/><circle cx="58" cy="144" r="6"/><circle cx="58" cy="189" r="6"/></g><g fill="#101d35" stroke="#b9a1ff" stroke-width="3"><circle cx="116" cy="94" r="6"/><circle cx="116" cy="124" r="6"/></g><g stroke="#475a79" stroke-width="5" stroke-linecap="round"><path d="M76 24h60M76 66h38M134 94h28M134 124h38M76 144h55M76 189h70"/></g></svg><span class="graph-legend"><i></i> main <i></i> feature</span></aside>
+        </div>
+      </div>
+      <p class="showcase-caption">스테이징, Diff, 브랜치 기록을 한곳에서. <span>기능을 설명하기 위한 화면 구성 예시입니다.</span></p>
+    </section>
+
+    <section class="features container" id="features">
+      <div class="section-heading"><h2>커밋 전의 고민부터,<br>푸시 후의 안심까지.</h2><p>터미널 명령을 외우는 대신 변경 내용에 집중하세요.<br>매일 쓰는 Git 작업을 필요한 만큼, 눈에 보이게.</p></div>
+      <div class="feature-grid">
+        <article class="feature feature-wide"><div class="feature-icon">±</div><h3>커밋할 만큼만, 정확하게.</h3><p>파일, 변경 블록, 줄 단위로 나누어 스테이징하세요. 작업 디렉터리와 스테이지를 분리해서 이번 커밋에 담길 내용을 확인할 수 있습니다.</p><div class="staging-demo"><span><i class="check">✓</i> 로그인 화면 개선 <b>staged</b></span><span><i class="unchecked"></i> 다음 작업의 아이디어 <b>unstaged</b></span></div></article>
+        <article class="feature"><div class="feature-icon">⑂</div><h3>복잡한 기록도 선명하게.</h3><p>브랜치 그래프와 파일 기록, Blame으로 변경을 따라가세요. 인터랙티브 리베이스로 커밋 순서와 메시지도 정리합니다.</p></article>
+        <article class="feature"><div class="feature-icon">⇄</div><h3>차이를 읽는 다양한 시선.</h3><p>나란히 보는 Diff, 공백 무시, 이미지 비교. 코드와 이미지의 달라진 부분을 편한 방식으로 살펴보세요.</p></article>
+        <article class="feature"><div class="feature-icon">⌘</div><h3>반복 작업은 짧게.</h3><p>Git Flow, stash, worktree, 서브모듈, LFS와 사용자 지정 액션까지. 프로젝트에 맞는 작업 흐름을 만드세요.</p></article>
+        <article class="feature feature-wide integrations"><div class="feature-icon">↗</div><h3>로컬에서 원격까지 이어서.</h3><p>저장소를 복제하고, 변경을 가져오고, 브랜치를 푸시하세요. 호스팅 계정을 연결하면 원격 저장소 탐색과 Pull Request 생성도 이어집니다.</p><div class="integration-tags"><span>GitHub</span><span>GitLab</span><span>Bitbucket</span><span>Git CLI</span></div></article>
       </div>
     </section>
 
-    <h2>주요 기능</h2>
-    <div class="grid">
-      <div class="card">
-        <h3>분리형 스테이징 &amp; 부분 커밋</h3>
-        <p>파일·Hunk·줄(Line) 단위 스테이지/폐기, 드래그 앤 드롭, 최근 커밋 메시지, 커밋 후 즉시 푸시를 지원합니다.</p>
-      </div>
-      <div class="card">
-        <h3>강력한 Diff &amp; 이미지 비교</h3>
-        <p>통합(Unified)·좌우(Split) Diff, 공백 무시, 컨텍스트 줄 조절 및 이미지 나란히/슬라이더/오버레이 비교를 제공합니다.</p>
-      </div>
-      <div class="card">
-        <h3>브랜치 그래프 &amp; 인터랙티브 리베이스</h3>
-        <p>8색 브랜치 레인 그래프, 대용량 기록 가상화, 두 커밋 비교 및 pick/reword/squash/drop 리베이스 편집기를 지원합니다.</p>
-      </div>
-      <div class="card">
-        <h3>Git Flow · LFS · 서브모듈 · Worktree</h3>
-        <p>Git Flow 시작/완료 정책, 서브모듈 관리, Git LFS 잠금/추적, Worktree 및 외부 diff/merge 도구를 지원합니다.</p>
-      </div>
-      <div class="card">
-        <h3>GitHub · GitLab · Bitbucket 연동</h3>
-        <p>원격 저장소 탐색·1클릭 복제, Pull Request 바로 만들기, 운영체제 보안 저장소를 통한 토큰 암호화 저장을 제공합니다.</p>
-      </div>
-      <div class="card">
-        <h3>다크 모드 &amp; 자동 업데이트</h3>
-        <p>라이트/다크 테마, 사용자 지정 액션, 터미널 즉시 열기, GitHub Releases 기반 자동 업데이트를 지원합니다.</p>
-      </div>
-    </div>
-
-    <h2>최신 릴리즈 노트</h2>
-    <div class="release-box">
-      <strong id="release-title">최신 릴리즈 정보를 불러오는 중…</strong>
-      <pre id="release-notes" class="release-notes">GitHub Releases에서 최신 버전 정보를 조회합니다.</pre>
-    </div>
-
-    <footer>
-      SourceTleem (소스틀림) · <a href="https://github.com/cruel-32/sourcetleem/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a> 오픈소스 Git 클라이언트
-    </footer>
-  </div>
-
+    <section class="details-section container" id="installation">
+      <div class="installation"><h2>처음 설치하시나요?</h2><p class="section-description">실행 전, 아래 내용을 확인해 주세요.</p><ul><li id="notice-git"><strong>Git 필요</strong>: 설치된 Git과 인증 설정을 사용합니다.</li><li id="notice-security"><strong>설치 안내</strong>: 운영체제에 맞는 설치 파일을 선택하세요.</li><li id="notice-update"><strong>업데이트</strong>: Windows 설치형·포터블은 앱 안에서 업데이트할 수 있습니다. macOS는 새 버전을 다운로드해 설치해 주세요.</li></ul></div>
+      <div class="release-card"><div class="release-card-heading"><span>릴리즈 노트</span><a href="https://github.com/cruel-32/sourcetleem/releases">전체 보기</a></div><h2 id="release-title">새로운 소식을 불러오는 중…</h2><pre id="release-notes">GitHub Releases에서 최신 버전을 확인합니다.</pre></div>
+    </section>
+    <section class="closing container"><img src="./icon.svg" width="48" height="48" alt=""><div><h2>다음 커밋, 소스틀림과 함께.</h2><p>무료로 시작하고, 오픈소스로 함께 만드세요.</p></div><a class="closing-button" href="#download">SourceTleem 다운로드</a></section>
+  </main>
+  <footer class="container footer"><a class="brand" href="./"><img src="./icon.svg" width="26" height="26" alt="">SourceTleem</a><p>독립 오픈소스 Git 클라이언트. Atlassian의 공식 제품이 아닙니다.</p><a href="https://github.com/cruel-32/sourcetleem/blob/main/LICENSE">MIT License</a></footer>
   <script src="./download.js"></script>
 </body>
 </html>

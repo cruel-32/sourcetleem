@@ -2,13 +2,19 @@
   const repo = 'cruel-32/sourcetleem';
   const releasesUrl = `https://github.com/${repo}/releases/latest`;
   const get = id => document.getElementById(id);
-  const selector = get('download-platform');
+  const winButton = get('platform-win');
+  const macButton = get('platform-mac');
   // iPadOS can identify as MacIntel; it cannot run a macOS desktop app.
   const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
-  selector.value = /mac/i.test(platform) && !(navigator.maxTouchPoints > 1) ? 'mac' : 'win';
+  const desktopMac = /mac/i.test(platform) && !(navigator.maxTouchPoints > 1);
+  let selectedPlatform = desktopMac ? 'mac' : 'win';
+  get('detected-mac').hidden = !desktopMac;
+  get('detected-win').hidden = !/win/i.test(platform);
   let release;
   function render() {
-    const mac = selector.value === 'mac';
+    const mac = selectedPlatform === 'mac';
+    winButton.setAttribute('aria-pressed', String(!mac));
+    macButton.setAttribute('aria-pressed', String(mac));
     const label = mac ? 'macOS · Apple Silicon / Intel' : 'Windows 64-bit';
     const tag = release?.tag_name || '';
     const date = release?.published_at ? new Date(release.published_at).toLocaleDateString('ko-KR') : '';
@@ -16,8 +22,8 @@
     get('release-meta').textContent = `${tag}${date ? ' (' + date + ' 배포)' : ''} · ${mac ? 'Apple Silicon(M 시리즈) / Intel · Git 필요' : 'Windows 10 / 11 (x64) · Git for Windows 필요'}`;
     const assets = Array.isArray(release?.assets) ? release.assets : [];
     const buttons = [
-      [get('btn-setup'), mac ? /-mac-arm64\.dmg$/i : /setup.*\.exe$/i, mac ? 'macOS 다운로드 · Apple Silicon (.dmg)' : 'Windows 설치 파일 다운로드'],
-      [get('btn-portable'), mac ? /-mac-x64\.dmg$/i : /portable.*\.exe$/i, mac ? 'macOS 다운로드 · Intel (.dmg)' : '무설치 포터블 (.exe)']
+      [get('btn-setup'), mac ? /-mac-arm64\.dmg$/i : /setup.*\.exe$/i, mac ? 'macOS · Apple Silicon (.dmg)' : 'Windows 설치 파일 (.exe)'],
+      [get('btn-portable'), mac ? /-mac-x64\.dmg$/i : /portable.*\.exe$/i, mac ? 'macOS · Intel (.dmg)' : '무설치 포터블 (.exe)']
     ];
     for (const [button, pattern, text] of buttons) {
       const asset = assets.find(a => pattern.test(a.name));
@@ -31,7 +37,8 @@
       ? '<strong>macOS 설치 안내</strong>: DMG를 열어 앱을 Applications로 옮기세요. 현재 빌드는 Apple Developer ID 서명·공증이 없어 Gatekeeper가 차단할 수 있습니다. 출처를 확인한 뒤 시스템 설정의 개인정보 보호 및 보안에서 실행을 허용하세요.'
       : '<strong>Windows SmartScreen 경고</strong>: 코드 서명이 없는 빌드입니다. 출처를 확인한 뒤 <b>추가 정보 → 실행</b>을 선택하세요.';
   }
-  selector.addEventListener('change', render);
+  winButton.addEventListener('click', () => { selectedPlatform = 'win'; render(); });
+  macButton.addEventListener('click', () => { selectedPlatform = 'mac'; render(); });
   render();
   try {
     const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
