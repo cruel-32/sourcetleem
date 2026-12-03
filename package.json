@@ -55,7 +55,8 @@
       {
         "provider": "github",
         "owner": "cruel-32",
-        "repo": "sourcetleem"
+        "repo": "sourcetleem",
+        "releaseType": "release"
       }
     ]
   },
