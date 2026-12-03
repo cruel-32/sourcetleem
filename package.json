@@ -51,14 +51,14 @@
       ]
     },
     "nsis": {
-      "artifactName": "SourceTleem-Setup.exe",
+      "artifactName": "SourceTleem-Setup-${version}.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     },
     "portable": {
-      "artifactName": "SourceTleem-Portable.exe"
+      "artifactName": "SourceTleem-Portable-${version}.exe"
     },
     "publish": [
       {

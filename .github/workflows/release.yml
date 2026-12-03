@@ -35,11 +35,11 @@ jobs:
         run: |
           $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "v" + (Get-Content package.json | ConvertFrom-Json).version }
           $files = @(
-            "release/SourceTleem-Setup.exe",
-            "release/SourceTleem-Setup.exe.blockmap",
-            "release/SourceTleem-Portable.exe",
-            "release/latest.yml"
-          ) | Where-Object { Test-Path $_ }
+            (Get-Item "release/SourceTleem-Setup-*.exe" -ErrorAction SilentlyContinue),
+            (Get-Item "release/SourceTleem-Setup-*.exe.blockmap" -ErrorAction SilentlyContinue),
+            (Get-Item "release/SourceTleem-Portable-*.exe" -ErrorAction SilentlyContinue),
+            (Get-Item "release/latest.yml" -ErrorAction SilentlyContinue)
+          ) | Where-Object { $_ } | ForEach-Object { $_.FullName } | Select-Object -Unique
           if ($files.Count -eq 0) { throw "No build artifacts found in release/" }
           gh release delete $tag --yes 2>$null
           gh release create $tag @files --title "SourceTleem $tag" --generate-notes
