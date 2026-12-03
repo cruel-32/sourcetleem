@@ -2,7 +2,7 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
-## [0.1.4] - 2026-12-04
+## [0.1.5] - 2026-12-04
 ### Added
 - macOS Apple Silicon(arm64)·Intel(x64)용 DMG/ZIP 빌드 및 `dist:mac`, `release:mac` 명령 추가
 - 공통 `v*` 태그로 Windows와 macOS를 빌드하여 하나의 GitHub Release에 게시
@@ -11,6 +11,8 @@ SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 ### Changed
 - 모든 플랫폼 빌드가 성공한 뒤 릴리즈 파일을 게시하며 기존 릴리즈를 삭제하지 않도록 개선
 - README의 다운로드 안내를 다운로드 페이지 링크로 통일
+
+- macOS 아이콘을 SVG 원본에서 1024px로 렌더링하여 최소 크기 검증 오류 수정
 
 ### Notes
 - macOS는 ad-hoc 서명 빌드이며 Apple Developer ID 서명·공증 및 자동 업데이트는 아직 지원하지 않습니다.
