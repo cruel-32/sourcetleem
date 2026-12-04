@@ -2,6 +2,12 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
+## [0.1.6] - 2026-12-04
+### Fixed
+- 왼쪽 사이드바의 **Search**(`Ctrl+3`) 메뉴 클릭 시 History 화면으로 이동해 포커스가 넘어가던 기능 오류 수정: 원본 SourceTree(`SearchViewPanel`)와 동일하게 독립된 전용 **Search** 뷰로 분리
+  - 커밋 메시지·작성자·변경 내용(`-S`)·커밋 SHA·파일 경로·브랜치 범위·날짜 범위 검색과 전용 결과 목록/파일/Diff(이미지 포함)/History 이동 지원
+  - 사이드바 검색창(`branchesSearchBox`)의 플레이스홀더를 `브랜치·태그 필터`로 명확히 구분
+
 ## [0.1.5] - 2026-12-04
 ### Added
 - macOS Apple Silicon(arm64)·Intel(x64)용 DMG/ZIP 빌드 및 `dist:mac`, `release:mac` 명령 추가

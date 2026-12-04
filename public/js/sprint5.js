@@ -381,6 +381,164 @@
   }
 
   // =========================================================================
+  // 8.5 Dedicated Search View (SourceTree SearchViewPanel, separate from History)
+  // =========================================================================
+  const dedicatedForm = $('dedicated-search-form');
+  let selectedSearchCommit = null;
+  let lastSearchRepo = '';
+
+  function clearSearchView() {
+    selectedSearchCommit = null;
+    if ($('search-results-rows')) {
+      const tr = el('tr'), td = el('td', '검색어를 입력하고 검색을 실행하세요.', 'placeholder');
+      td.colSpan = 4; tr.append(td);
+      $('search-results-rows').replaceChildren(tr);
+    }
+    if ($('search-result-count')) $('search-result-count').textContent = '';
+    if ($('search-commit-subject')) $('search-commit-subject').textContent = '검색 결과에서 커밋을 선택하세요';
+    if ($('search-commit-info')) $('search-commit-info').textContent = '';
+    if ($('search-commit-commands')) $('search-commit-commands').hidden = true;
+    if ($('search-commit-files')) $('search-commit-files').replaceChildren();
+    if ($('search-commit-diff')) placeholder($('search-commit-diff'), '커밋에 포함된 파일의 변경 내용을 확인하세요.');
+  }
+
+  async function selectSearchCommit(commit) {
+    selectedSearchCommit = commit;
+    const version = state.version;
+    $('search-commit-subject').textContent = commit.subject;
+    $('search-commit-info').textContent = `${commit.oid} · ${commit.author} <${commit.email || ''}> · ${commit.date}`;
+    $('search-commit-commands').hidden = false;
+    document.querySelectorAll('#search-results-rows tr').forEach(r => r.classList.toggle('selected', r.dataset.oid === commit.oid));
+    const files = await api('commit-files', { commit: commit.oid });
+    if (version !== state.version || selectedSearchCommit !== commit) return;
+    const filesBox = $('search-commit-files');
+    const diffBox = $('search-commit-diff');
+    filesBox.replaceChildren();
+    placeholder(diffBox, '파일을 선택하세요.');
+    for (const file of files) {
+      const row = el('div', undefined, 'file-row');
+      row.tabIndex = 0;
+      row.append(el('span', file.status, 'status-badge ' + file.status), el('span', file.path, 'file-name'));
+      row.title = file.path;
+      row.onclick = () => void (async () => {
+        filesBox.querySelectorAll('.file-row').forEach(x => x.classList.toggle('selected', x === row));
+        if (IMAGE_EXT_RE.test(file.path)) {
+          const img = await api('image-diff', { path: file.path, commit: commit.oid });
+          if (selectedSearchCommit === commit && img.isImage) { ST.renderImageDiff(diffBox, img); return; }
+        }
+        const diff = await api('diff', { path: file.path, commit: commit.oid, ignoreWhitespace: state.diffOpts?.ignoreWhitespace, contextLines: state.diffOpts?.contextLines });
+        if (selectedSearchCommit !== commit) return;
+        ST.getRenderDiff()(diffBox, diff);
+      })().catch(notice);
+      row.onkeydown = e => { if (e.key === 'Enter') row.click(); };
+      filesBox.append(row);
+    }
+    if (!files.length) placeholder(filesBox, '파일 변경이 없습니다.');
+    else filesBox.querySelector('.file-row')?.click();
+  }
+
+  if (dedicatedForm) {
+    clearSearchView();
+    dedicatedForm.onsubmit = event => {
+      event.preventDefault();
+      if (!state.repo || state.busy) return;
+      const q = $('dedicated-search-input').value.trim();
+      const kind = $('dedicated-search-kind').value;
+      const scope = $('dedicated-search-scope').value;
+      const since = $('dedicated-search-since').value;
+      const until = $('dedicated-search-until').value;
+      if (!q && !since && !until) {
+        notice(new Error('검색어 또는 날짜 범위를 입력하세요.'));
+        $('dedicated-search-input').focus();
+        return;
+      }
+      void run('저장소 검색', async () => {
+        let rows = [];
+        if (kind === 'file') {
+          if (!q) throw new Error('검색할 파일 경로를 입력하세요.');
+          rows = await api('file-history', { path: q, limit: 200 });
+        } else {
+          const params = { limit: 200 };
+          if (scope === 'current' && state.status.branch && state.status.branch !== '(detached)') params.ref = state.status.branch;
+          if (q) {
+            if (kind === 'message') params.search = q;
+            else if (kind === 'author') params.author = q;
+            else if (kind === 'pickaxe') params.pickaxe = q;
+            else if (kind === 'sha') params.sha = q;
+          }
+          if (since) params.since = since;
+          if (until) params.until = until;
+          rows = await api('history', params);
+        }
+        lastSearchRepo = state.repo;
+        selectedSearchCommit = null;
+        $('search-result-count').textContent = `${rows.length}건`;
+        const tbody = $('search-results-rows');
+        tbody.replaceChildren();
+        if (!rows.length) {
+          const tr = el('tr'), td = el('td', '일치하는 커밋이 없습니다.', 'placeholder');
+          td.colSpan = 4; tr.append(td); tbody.append(tr);
+          $('search-commit-subject').textContent = '검색 결과가 없습니다';
+          $('search-commit-info').textContent = '';
+          $('search-commit-commands').hidden = true;
+          $('search-commit-files').replaceChildren();
+          placeholder($('search-commit-diff'), '다른 검색어로 다시 시도해 보세요.');
+          return;
+        }
+        for (const commit of rows) {
+          const tr = el('tr');
+          tr.tabIndex = 0;
+          tr.dataset.oid = commit.oid;
+          const subjectTd = el('td');
+          const refs = Array.isArray(commit.refs) ? commit.refs : String(commit.refs || '').split(',').map(s => s.trim()).filter(Boolean);
+          for (const ref of refs) subjectTd.append(el('span', ref, 'ref-badge'));
+          subjectTd.append(document.createTextNode(commit.subject));
+          subjectTd.title = commit.subject;
+          const d = new Date(commit.date);
+          tr.append(
+            el('td', commit.oid.slice(0, 8)),
+            subjectTd,
+            el('td', commit.author),
+            el('td', Number.isNaN(d.getTime()) ? commit.date : d.toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))
+          );
+          tr.onclick = () => void selectSearchCommit(commit).catch(notice);
+          tr.onkeydown = e => { if (e.key === 'Enter') tr.click(); };
+          tbody.append(tr);
+        }
+        tbody.querySelector('tr')?.click();
+      });
+    };
+
+    document.querySelectorAll('[data-search-action]').forEach(btn => {
+      btn.onclick = () => {
+        if (!selectedSearchCommit || state.busy) return;
+        const oid = selectedSearchCommit.oid;
+        const action = btn.dataset.searchAction;
+        if (action === 'open-history') {
+          state.ref = '';
+          state.fileHistoryPath = '';
+          ST.showView('history');
+          void run('기록 읽기', async () => {
+            await ST.loadHistory(false);
+            const found = (state.history || []).find(c => c.oid === oid);
+            if (found) await ST.selectCommit(found);
+          });
+        } else {
+          confirmAction(btn.textContent, `${oid}\n선택한 커밋에 대해 ${btn.textContent} 작업을 실행합니다.`, () => mutate(action, { ref: oid }));
+        }
+      };
+    });
+
+    // Clear stale search results when switching to another repository
+    $('search-nav')?.addEventListener('click', () => {
+      if (state.repo && lastSearchRepo && lastSearchRepo !== state.repo) {
+        clearSearchView();
+        lastSearchRepo = state.repo;
+      }
+    });
+  }
+
+  // =========================================================================
   // 9. Patch Create / Apply Dialog + SSH Keys Dialog + Worktree / Submodule / LFS Adv
   // =========================================================================
   function openPatchDialog() {

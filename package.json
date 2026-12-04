@@ -1,7 +1,7 @@
 {
   "name": "sourcetleem",
   "productName": "SourceTleem",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "license": "MIT",
   "description": "Open-source SourceTree parody Git client — 소스틀림",
   "homepage": "https://cruel-32.github.io/sourcetleem/",
