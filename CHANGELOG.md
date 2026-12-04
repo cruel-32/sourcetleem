@@ -2,6 +2,18 @@
 
 SourceTleem (소스틀림)의 버전별 변경 내역을 기록합니다.
 
+## [0.1.7] - 2026-12-04
+### Improved
+- **탭·메뉴 전환 속도 및 반응성 대폭 개선**:
+  - 읽기/화면 전환 전용 경로(`runSoft`)를 분리해 탭 이동·`파일 상태 ↔ History ↔ Search` 전환·창 포커스 복귀 시 상단 툴바 버튼이 비활성화되거나 깜빡이지 않도록 개선
+  - 탭별 상태·기록 메모리 캐시(`repoCache`)를 추가해 이미 열었던 탭/History로 전환 시 즉시 표시 후 백그라운드 최신화
+  - `src/gitService.js`의 중복 `git.exe` 프로세스 호출을 약 70% 절감 (`repoInfo` 통합 캐시, `.git` 마커 직접 파일 조회, `git remote -v` / `git config --get-regexp` 단일 호출)
+- **로컬 저장소 북마크 폴더 관리 UI**: `New Tab > 로컬 저장소`에서 생성한 폴더가 접기/펼치기 섹션으로 표시되며 폴더 이름 변경·삭제 및 저장소 폴더 이동을 지원
+- **다운로드 랜딩 페이지 안내 보강**: macOS Gatekeeper 공증 미적용 차단 해제(`xattr -dr com.apple.quarantine` 명령 + 복사 버튼) 및 Windows SmartScreen 실행 방법 추가
+
+### Fixed
+- 여러 저장소 탭이 열려 있을 때 다른 탭을 클릭하면 탭 순서가 서로 뒤바뀌던 버그 수정
+
 ## [0.1.6] - 2026-12-04
 ### Fixed
 - 왼쪽 사이드바의 **Search**(`Ctrl+3`) 메뉴 클릭 시 History 화면으로 이동해 포커스가 넘어가던 기능 오류 수정: 원본 SourceTree(`SearchViewPanel`)와 동일하게 독립된 전용 **Search** 뷰로 분리

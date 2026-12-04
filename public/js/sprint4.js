@@ -465,7 +465,12 @@
       )
       .sort((a, b) => (hubSort === 'path' ? a.path.localeCompare(b.path) : a.name.localeCompare(b.name)));
 
-    if (!filtered.length) {
+    const visibleGroups = hubGroupFilter
+      ? state.bookmarkGroups.filter(g => g === hubGroupFilter)
+      : state.bookmarkGroups;
+    const hasCustomFolders = state.bookmarkGroups.some(g => g !== '기본');
+
+    if (!filtered.length && !hasCustomFolders && !hubSearch) {
       const hero = el('div', undefined, 'st-empty-hero');
       const heroImg = el('img', undefined, 'empty-app-icon'); heroImg.src = '/icon.svg'; heroImg.alt = 'SourceTleem';
       const title = el('h2', '저장소에서 시작하세요');
@@ -485,37 +490,123 @@
     const headerBanner = el('div', undefined, 'st-local-banner');
     const bannerImg = el('img', undefined, 'st-banner-icon'); bannerImg.src = '/icon.svg'; bannerImg.alt = 'SourceTleem';
     const bannerText = el('div');
-    bannerText.append(el('strong', '저장소에서 시작하세요'), el('span', '등록된 로컬 저장소를 선택하거나 상단 탭에서 복제·생성·추가하세요.'));
+    bannerText.append(el('strong', '저장소에서 시작하세요'), el('span', '폴더별로 로컬 저장소를 정리하거나 상단 탭에서 복제·생성·추가하세요.'));
     headerBanner.append(bannerImg, bannerText);
     body.append(headerBanner);
 
-    const grid = el('div', undefined, 'hub-grid');
+    const groupsToRender = [...visibleGroups];
     for (const bm of filtered) {
-      const card = el('div', undefined, 'hub-card');
-      const top = el('div', undefined, 'hub-card-top');
-      top.append(el('strong', bm.name), el('span', bm.group, 'ref-badge'));
-      const pathEl = el('div', bm.path, 'hub-card-path');
-      const actions = el('div', undefined, 'hub-card-actions');
-      actions.append(
-        button('열기', () => {
-          consumeActiveNewTab();
-          void run('저장소 열기', () => openRepo(bm.path));
-        }, 'primary'),
-        button('제거', async () => {
-          const next = state.appBookmarks.filter(x => x.id !== bm.id);
-          const res = await api('bookmarks', { bookmarks: next }, 'POST');
-          state.appBookmarks = res.bookmarks;
-          renderHub();
-        })
-      );
-      card.ondblclick = () => {
-        consumeActiveNewTab();
-        void run('저장소 열기', () => openRepo(bm.path));
-      };
-      card.append(top, pathEl, actions);
-      grid.append(card);
+      if (!groupsToRender.includes(bm.group)) groupsToRender.push(bm.group);
     }
-    body.append(grid);
+
+    const folderList = el('div', undefined, 'st-folder-list');
+    for (const groupName of groupsToRender) {
+      const groupItems = filtered.filter(b => (b.group || '기본') === groupName);
+      if (hubSearch && !groupItems.length) continue;
+
+      const details = el('details', undefined, 'st-folder-group');
+      details.open = true;
+      const summary = el('summary', undefined, 'st-folder-summary');
+      const labelSpan = el('span', `📁 ${groupName} (${groupItems.length})`, 'st-folder-title');
+      const folderActions = el('span', undefined, 'st-folder-actions');
+
+      if (groupName !== '기본') {
+        folderActions.append(
+          button('이름 변경', e => {
+            e.preventDefault(); e.stopPropagation();
+            dialog('폴더 이름 변경', `'${groupName}' 폴더의 새 이름을 입력하세요.`, [
+              { name: 'newName', label: '새 폴더 이름', value: groupName, required: true }
+            ], async v => {
+              const renamed = v.newName.trim();
+              if (!renamed || renamed === groupName) return;
+              const nextGroups = state.bookmarkGroups.map(g => g === groupName ? renamed : g);
+              const nextBookmarks = state.appBookmarks.map(b => b.group === groupName ? { ...b, group: renamed } : b);
+              const res = await api('bookmarks', { bookmarkGroups: nextGroups, bookmarks: nextBookmarks }, 'POST');
+              state.bookmarkGroups = res.bookmarkGroups;
+              state.appBookmarks = res.bookmarks;
+              if (hubGroupFilter === groupName) hubGroupFilter = renamed;
+              renderHub();
+            }, '변경', true);
+          }, 'small-btn'),
+          button('폴더 삭제', e => {
+            e.preventDefault(); e.stopPropagation();
+            confirmAction(
+              '폴더 삭제',
+              `'${groupName}' 폴더를 삭제합니다.\n이 폴더 안에 있던 저장소 북마크는 삭제되지 않고 '기본' 폴더로 이동합니다.`,
+              async () => {
+                const nextGroups = state.bookmarkGroups.filter(g => g !== groupName);
+                if (!nextGroups.length) nextGroups.push('기본');
+                const fallbackGroup = nextGroups[0];
+                const nextBookmarks = state.appBookmarks.map(b => b.group === groupName ? { ...b, group: fallbackGroup } : b);
+                const res = await api('bookmarks', { bookmarkGroups: nextGroups, bookmarks: nextBookmarks }, 'POST');
+                state.bookmarkGroups = res.bookmarkGroups;
+                state.appBookmarks = res.bookmarks;
+                if (hubGroupFilter === groupName) hubGroupFilter = '';
+                renderHub();
+              }
+            );
+          }, 'small-btn danger')
+        );
+      }
+
+      summary.append(labelSpan, folderActions);
+      details.append(summary);
+
+      const content = el('div', undefined, 'st-folder-body');
+      if (!groupItems.length) {
+        content.append(el('div', '이 폴더에 등록된 저장소가 없습니다.', 'placeholder'));
+      } else {
+        const grid = el('div', undefined, 'hub-grid');
+        for (const bm of groupItems) {
+          const card = el('div', undefined, 'hub-card');
+          const top = el('div', undefined, 'hub-card-top');
+          top.append(el('strong', bm.name));
+          if (state.bookmarkGroups.length > 1) {
+            const moveSel = el('select', undefined, 'st-folder-move');
+            moveSel.title = '저장소 폴더 이동';
+            for (const g of state.bookmarkGroups) {
+              const o = el('option', g); o.value = g; moveSel.append(o);
+            }
+            moveSel.value = bm.group || '기본';
+            moveSel.onclick = e => e.stopPropagation();
+            moveSel.onchange = async e => {
+              e.stopPropagation();
+              const next = state.appBookmarks.map(x => x.id === bm.id ? { ...x, group: moveSel.value } : x);
+              const res = await api('bookmarks', { bookmarks: next }, 'POST');
+              state.appBookmarks = res.bookmarks;
+              renderHub();
+            };
+            top.append(moveSel);
+          } else {
+            top.append(el('span', bm.group, 'ref-badge'));
+          }
+          const pathEl = el('div', bm.path, 'hub-card-path');
+          const actions = el('div', undefined, 'hub-card-actions');
+          actions.append(
+            button('열기', () => {
+              consumeActiveNewTab();
+              void run('저장소 열기', () => openRepo(bm.path));
+            }, 'primary'),
+            button('제거', async () => {
+              const next = state.appBookmarks.filter(x => x.id !== bm.id);
+              const res = await api('bookmarks', { bookmarks: next }, 'POST');
+              state.appBookmarks = res.bookmarks;
+              renderHub();
+            })
+          );
+          card.ondblclick = () => {
+            consumeActiveNewTab();
+            void run('저장소 열기', () => openRepo(bm.path));
+          };
+          card.append(top, pathEl, actions);
+          grid.append(card);
+        }
+        content.append(grid);
+      }
+      details.append(content);
+      folderList.append(details);
+    }
+    body.append(folderList);
   }
 
   function renderHubRemote(body) {
@@ -815,7 +906,7 @@
   window.electronAPI?.onUpdateStatus?.(renderUpdateDialogState);
 
   async function openCheckUpdateDialog(triggerCheck = true) {
-    let info = { name: 'SourceTleem', version: '0.1.6', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
+    let info = { name: 'SourceTleem', version: '0.1.7', releasesUrl: 'https://github.com/cruel-32/sourcetleem/releases/latest' };
     try { info = await api('app-version'); } catch {}
     dialog(
       '업데이트 확인 (GitHub Releases)',

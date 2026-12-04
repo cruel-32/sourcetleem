@@ -34,8 +34,18 @@
       ? '<strong>Git 필요</strong>: 터미널에서 <code>git --version</code>으로 확인하세요. Git이 없다면 <code>xcode-select --install</code>로 명령줄 개발 도구를 설치하세요.'
       : '<strong>Git for Windows 필수</strong>: <a href="https://git-scm.com/download/win">git-scm.com</a>에서 먼저 설치하세요.';
     get('notice-security').innerHTML = mac
-      ? '<strong>macOS 설치 안내</strong>: DMG를 열어 앱을 Applications로 옮기세요. 현재 빌드는 Apple Developer ID 서명·공증이 없어 Gatekeeper가 차단할 수 있습니다. 출처를 확인한 뒤 시스템 설정의 개인정보 보호 및 보안에서 실행을 허용하세요.'
-      : '<strong>Windows SmartScreen 경고</strong>: 코드 서명이 없는 빌드입니다. 출처를 확인한 뒤 <b>추가 정보 → 실행</b>을 선택하세요.';
+      ? '<strong>macOS Gatekeeper 차단 해제 (공증 미적용 빌드)</strong>Apple Developer ID 공증(notarization)이 없는 오픈소스 빌드이므로 최초 실행 시 차단될 수 있습니다. <b>Finder에서 앱 우클릭 → 열기</b>(또는 시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기)를 선택하거나, Applications 폴더에 옮긴 뒤 터미널에서 아래 명령을 실행하세요.<div class="cmd-box"><code>xattr -dr com.apple.quarantine /Applications/SourceTleem.app</code><button type="button" class="copy-cmd-btn" data-copy="xattr -dr com.apple.quarantine /Applications/SourceTleem.app">복사</button></div>'
+      : '<strong>Windows SmartScreen 차단 해제 (코드 서명 미적용 빌드)</strong>코드 서명 인증서가 없는 오픈소스 빌드이므로 최초 실행 시 <b>"Windows의 PC 보호"</b> 파란 경고창이 표시될 수 있습니다. 창 왼쪽의 <b>추가 정보 → 실행</b>을 클릭하면 정상 실행됩니다.';
+    const copyBtn = get('notice-security').querySelector('.copy-cmd-btn');
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(copyBtn.dataset.copy);
+          copyBtn.textContent = '복사됨';
+          setTimeout(() => { copyBtn.textContent = '복사'; }, 1500);
+        } catch {}
+      };
+    }
   }
   winButton.addEventListener('click', () => { selectedPlatform = 'win'; render(); });
   macButton.addEventListener('click', () => { selectedPlatform = 'mac'; render(); });

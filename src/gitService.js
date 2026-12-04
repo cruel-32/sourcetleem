@@ -31,11 +31,25 @@ function run(dir, args, input) {
     child.stdin.end(input);
   });
 }
-async function repository(dir) {
+const repoMetaCache = new Map();
+async function repoInfo(dir) {
   value(dir, 'repository directory');
-  const root = await fs.realpath(path.resolve(dir));
-  if ((await run(root, ['rev-parse', '--is-inside-work-tree'])).trim() !== 'true') throw new Error('Not a working tree');
-  return fs.realpath((await run(root, ['rev-parse', '--show-toplevel'])).trim());
+  const resolved = await fs.realpath(path.resolve(dir));
+  const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  const cached = repoMetaCache.get(key);
+  if (cached && Date.now() - cached.at < 10000) return cached;
+  const out = (await run(resolved, ['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--git-dir'])).trim().split(/\r?\n/);
+  if (out[0]?.trim() !== 'true' || !out[1] || !out[2]) throw new Error('Not a working tree');
+  const root = await fs.realpath(out[1].trim());
+  const gitDir = path.resolve(resolved, out[2].trim());
+  const info = { root, gitDir, at: Date.now() };
+  repoMetaCache.set(key, info);
+  const rootKey = process.platform === 'win32' ? root.toLowerCase() : root;
+  repoMetaCache.set(rootKey, info);
+  return info;
+}
+async function repository(dir) {
+  return (await repoInfo(dir)).root;
 }
 async function read(dir, callback) { return callback(await repository(dir)); }
 async function mutate(dir, callback) {
@@ -50,7 +64,8 @@ const api = {
   repository,
   validateRepository: repository,
   gitInfo: async () => ({ version: (await run(process.cwd(), ['--version'])).trim() }),
-  status: dir => read(dir, async root => {
+  status: async dir => {
+    const { root, gitDir } = await repoInfo(dir);
     const chunks = (await run(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'])).split('\0');
     const result = { branch: '', oid: '', ahead: 0, behind: 0, files: [], unborn: false };
     for (let i = 0; i < chunks.length; i++) {
@@ -68,22 +83,22 @@ const api = {
     result.operation = null;
     result.mergeMessage = '';
     for (const [marker, operation] of [['MERGE_HEAD', 'merge'], ['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['CHERRY_PICK_HEAD', 'cherryPick'], ['REVERT_HEAD', 'revert']]) {
-      const gitPath = (await run(root, ['rev-parse', '--git-path', marker])).trim();
-      try { await fs.access(path.resolve(root, gitPath)); result.operation = operation; break; } catch {}
+      try { await fs.access(path.join(gitDir, marker)); result.operation = operation; break; } catch {}
     }
     if (result.operation === 'merge' || result.operation === 'cherryPick' || result.operation === 'revert') {
       try {
-        const msgPath = (await run(root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
-        const raw = await fs.readFile(path.resolve(root, msgPath), 'utf8');
+        const raw = await fs.readFile(path.join(gitDir, 'MERGE_MSG'), 'utf8');
         result.mergeMessage = raw.split(/\r?\n/).filter(line => !line.startsWith('#')).join('\n').trim();
       } catch {}
     }
     return result;
-  }),
+  },
   recentMessages: (dir, { limit = 20 } = {}) => read(dir, async root => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid recent messages limit');
-    if ((await api.status(root)).unborn) return [];
-    const entries = (await run(root, ['log', `--max-count=${limit}`, '--format=%B%x00'])).split('\0');
+    let stdout;
+    try { stdout = await run(root, ['log', `--max-count=${limit}`, '--format=%B%x00']); }
+    catch (error) { if (/does not have any commits yet|ambiguous argument 'HEAD'/i.test(error.message)) return []; throw error; }
+    const entries = stdout.split('\0');
     const seen = new Set(), result = [];
     for (const raw of entries) {
       const msg = raw.trim();
@@ -286,7 +301,16 @@ const api = {
   branches: dir => read(dir, async root => (await run(root, ['for-each-ref', '--format=%(refname)%00%(HEAD)%00%(upstream:short)', 'refs/heads', 'refs/remotes'])).trim().split('\n').filter(Boolean).map(line => {
     const [name, current, upstream] = line.trimEnd().split('\0'); return { name: name.replace(/^refs\/(heads|remotes)\//, ''), current: current === '*', remote: name.startsWith('refs/remotes/'), upstream: upstream || '' };
   })),
-  remotes: dir => read(dir, async root => Promise.all((await run(root, ['remote'])).trim().split('\n').filter(Boolean).map(async name => ({ name, url: (await run(root, ['remote', 'get-url', name])).trim() })))),
+  remotes: dir => read(dir, async root => {
+    const out = (await run(root, ['remote', '-v'])).trim();
+    if (!out) return [];
+    const map = new Map();
+    for (const line of out.split(/\r?\n/)) {
+      const m = line.match(/^(\S+)\t(.+?)\s+\((fetch|push)\)$/);
+      if (m && (!map.has(m[1]) || m[3] === 'fetch')) map.set(m[1], m[2]);
+    }
+    return [...map.entries()].map(([name, url]) => ({ name, url }));
+  }),
   tags: dir => read(dir, async root => (await run(root, ['for-each-ref', '--format=%(refname:short)%00%(objectname)', 'refs/tags'])).trim().split('\n').filter(Boolean).map(line => { const [name, oid] = line.trimEnd().split('\0'); return { name, oid }; })),
   stashes: dir => read(dir, async root => (await run(root, ['stash', 'list', '--format=%gd%x00%s'])).trim().split('\n').filter(Boolean).map(line => { const [ref, message] = line.split('\0'); return { ref, message }; })),
   stash: (dir, { action = 'save', message, ref, includeUntracked = true } = {}) => mutate(dir, root => {
@@ -473,17 +497,27 @@ const api = {
     await fs.mkdir(path.dirname(destination), { recursive: true }); return run(path.dirname(destination), ['clone', '--', url, destination]);
   },
   getConfig: dir => read(dir, async root => {
-    const get = async key => { try { return (await run(root, ['config', '--get', key])).trim(); } catch (error) { if (error.code === 1) return ''; throw error; } };
-    const templatePath = await get('commit.template');
+    const cfg = { name: '', email: '', commitTemplate: '' };
+    try {
+      const raw = await run(root, ['config', '--get-regexp', '^(user\\.name|user\\.email|commit\\.template)$']);
+      for (const line of raw.split(/\r?\n/)) {
+        const sp = line.indexOf(' ');
+        if (sp < 0) continue;
+        const k = line.slice(0, sp), v = line.slice(sp + 1).trim();
+        if (k === 'user.name') cfg.name = v;
+        else if (k === 'user.email') cfg.email = v;
+        else if (k === 'commit.template') cfg.commitTemplate = v;
+      }
+    } catch (error) { if (error.code !== 1) throw error; }
     let commitTemplate = '';
-    if (templatePath) {
+    if (cfg.commitTemplate) {
       try {
-        const resolved = path.isAbsolute(templatePath) ? templatePath : path.resolve(root, templatePath);
+        const resolved = path.isAbsolute(cfg.commitTemplate) ? cfg.commitTemplate : path.resolve(root, cfg.commitTemplate);
         const stat = await fs.stat(resolved);
         if (stat.isFile() && stat.size <= 64 * 1024) commitTemplate = await fs.readFile(resolved, 'utf8');
       } catch {}
     }
-    return { name: await get('user.name'), email: await get('user.email'), commitTemplate };
+    return { name: cfg.name, email: cfg.email, commitTemplate };
   }),
   discardPatch: (dir, { patch } = {}) => mutate(dir, async root => {
     if (typeof patch !== 'string' || !patch.trim() || Buffer.byteLength(patch) > 2 * 1024 * 1024 || patch.includes('\0') || patch.includes('GIT binary patch')) throw new Error('Invalid text patch (2 MiB limit)');
