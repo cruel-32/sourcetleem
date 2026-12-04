@@ -108,6 +108,11 @@ function createApp() {
     app.post("/api/" + name, route(req => git[name](repo(req),req.body)));
   }
   app.post("/api/cherry-pick", route(req => git.cherryPick(repo(req),req.body)));
+  app.post("/api/undo-last-commit", route(req => git.undoLastCommit(repo(req))));
+  app.post("/api/discard-all", route(req => git.discardAll(repo(req))));
+  app.get("/api/stash-show", route(req => git.stashShow(repo(req), { ref: req.query.ref || "stash@{0}" })));
+  app.get("/api/conflict-blocks", route(req => git.conflictBlocks(repo(req), { path: req.query.path })));
+  app.post("/api/resolve-conflict-block", route(req => git.resolveConflictBlock(repo(req), req.body)));
   app.post("/api/stage-patch", route(req => git.stagePatch(repo(req),req.body)));
   app.post("/api/discard-patch", route(req => git.discardPatch(repo(req),req.body)));
   app.get("/api/compare-commits", route(req => git.compareCommits(repo(req),{base:req.query.base,target:req.query.target})));

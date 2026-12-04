@@ -285,6 +285,58 @@ const api = {
     if (paths.some(file => !state.files.some(entry => entry.path === file && entry.conflicted))) throw new Error('Select only conflicted files');
     await run(root, ['checkout', `--${side}`, '--', ...selected]); return run(root, ['add', '--', ...selected]);
   }),
+  conflictBlocks: (dir, { path: file } = {}) => read(dir, async root => {
+    files([file]);
+    const target = path.resolve(root, file);
+    const real = await fs.realpath(target);
+    const rel = path.relative(root, real);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('File resolves outside repository');
+    const raw = await fs.readFile(real, 'utf8');
+    const blocks = parseConflictBlocks(raw);
+    return { path: file, blocks };
+  }),
+  resolveConflictBlock: (dir, { path: file, blockIndex, choice, stageIfDone = true } = {}) => mutate(dir, async root => {
+    files([file]);
+    boolean(stageIfDone, 'stageIfDone');
+    if (!['current', 'incoming', 'both'].includes(choice)) throw new Error('Invalid conflict resolution choice');
+    const target = path.resolve(root, file);
+    const real = await fs.realpath(target);
+    const rel = path.relative(root, real);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('File resolves outside repository');
+    const raw = await fs.readFile(real, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const lines = raw.split(/\r?\n/);
+    const blocks = parseConflictBlocks(raw);
+    if (!blocks.length) throw new Error('파일에 충돌 마커가 없습니다.');
+    const targets = blockIndex === 'all' ? blocks : [blocks[Number(blockIndex)]];
+    if (!targets.length || targets.some(b => !b)) throw new Error('유효한 충돌 블록 인덱스가 아닙니다.');
+    // Apply from bottom to top so line indices remain valid
+    const sorted = [...targets].sort((a, b) => b.startLine - a.startLine);
+    for (const b of sorted) {
+      let replacement = [];
+      if (choice === 'current') replacement = b.currentLines;
+      else if (choice === 'incoming') replacement = b.incomingLines;
+      else replacement = [...b.currentLines, ...b.incomingLines];
+      lines.splice(b.startLine, b.endLine - b.startLine + 1, ...replacement);
+    }
+    const updated = lines.join(eol);
+    await fs.writeFile(real, updated, 'utf8');
+    const remaining = parseConflictBlocks(updated).length;
+    let staged = false;
+    if (remaining === 0 && stageIfDone) {
+      await run(root, ['add', '--', ...files([file])]);
+      staged = true;
+    }
+    return { path: file, remaining, staged };
+  }),
+  discardAll: dir => mutate(dir, async root => {
+    const st = await api.status(root);
+    const tracked = (st.files || []).filter(f => f.worktree && ![' ', '.', '?'].includes(f.worktree));
+    if (!tracked.length) return { discarded: 0 };
+    if (st.unborn) throw new Error('첫 커밋 전에는 추적 파일 변경을 폐기할 수 없습니다.');
+    await run(root, ['checkout', '--', '.']);
+    return { discarded: tracked.length };
+  }),
   fileHistory: (dir, { path: file, limit = 200 }) => read(dir, async root => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 5000) throw new Error('Invalid history limit');
     const selected = files([file]); if ((await api.status(root)).unborn) return [];
@@ -313,9 +365,35 @@ const api = {
   }),
   tags: dir => read(dir, async root => (await run(root, ['for-each-ref', '--format=%(refname:short)%00%(objectname)', 'refs/tags'])).trim().split('\n').filter(Boolean).map(line => { const [name, oid] = line.trimEnd().split('\0'); return { name, oid }; })),
   stashes: dir => read(dir, async root => (await run(root, ['stash', 'list', '--format=%gd%x00%s'])).trim().split('\n').filter(Boolean).map(line => { const [ref, message] = line.split('\0'); return { ref, message }; })),
-  stash: (dir, { action = 'save', message, ref, includeUntracked = true } = {}) => mutate(dir, root => {
+  stashShow: (dir, { ref = 'stash@{0}' } = {}) => read(dir, async root => {
+    const target = value(ref, 'stash reference');
+    let nameStatus = '';
+    let diffText = '';
+    try {
+      nameStatus = await run(root, ['stash', 'show', '--include-untracked', '--name-status', target]);
+      diffText = await run(root, ['stash', 'show', '--include-untracked', '-p', target]);
+    } catch {
+      nameStatus = await run(root, ['stash', 'show', '--name-status', target]);
+      diffText = await run(root, ['stash', 'show', '-p', target]);
+    }
+    const list = nameStatus.split(/\r?\n/).filter(Boolean).map(line => {
+      const parts = line.split('\t');
+      return { status: (parts[0] || 'M').slice(0, 1), path: parts[parts.length - 1] || '' };
+    }).filter(f => f.path);
+    return { ref: target, files: list, diff: diffText };
+  }),
+  stash: (dir, { action = 'save', message, ref, includeUntracked = true, stagedOnly = false, paths } = {}) => mutate(dir, root => {
     boolean(includeUntracked, 'includeUntracked');
-    if (action === 'save') return run(root, ['stash', 'push', ...(includeUntracked ? ['--include-untracked'] : []), ...(message ? ['-m', textValue(message, 'message')] : [])]);
+    boolean(stagedOnly, 'stagedOnly');
+    if (action === 'save') {
+      if (stagedOnly) {
+        return run(root, ['stash', 'push', '--staged', ...(message ? ['-m', textValue(message, 'message')] : [])]);
+      }
+      if (Array.isArray(paths) && paths.length) {
+        return run(root, ['stash', 'push', ...(includeUntracked ? ['--include-untracked'] : []), ...(message ? ['-m', textValue(message, 'message')] : []), '--', ...files(paths)]);
+      }
+      return run(root, ['stash', 'push', ...(includeUntracked ? ['--include-untracked'] : []), ...(message ? ['-m', textValue(message, 'message')] : [])]);
+    }
     if (!['apply', 'pop', 'drop'].includes(action)) throw new Error('Invalid stash action');
     return run(root, ['stash', action, ...(ref ? [value(ref, 'stash reference')] : [])]);
   }),
@@ -450,6 +528,19 @@ const api = {
   }),
   reset: (dir, { ref, mode = 'mixed' }) => mutate(dir, async root => {
     if (!['soft', 'mixed', 'hard'].includes(mode)) throw new Error('Invalid reset mode'); return run(root, ['reset', `--${mode}`, await refExists(root, ref)]);
+  }),
+  undoLastCommit: dir => mutate(dir, async root => {
+    const state = await api.status(root);
+    if (state.unborn) throw new Error('취소할 커밋이 없습니다.');
+    const headOid = await refExists(root, 'HEAD');
+    const message = (await run(root, ['log', '-1', '--format=%B', headOid])).trim();
+    const parents = (await run(root, ['rev-list', '--parents', '-n', '1', headOid])).trim().split(' ').slice(1);
+    if (parents.length > 0) {
+      await run(root, ['reset', '--soft', 'HEAD~1']);
+    } else {
+      await run(root, ['update-ref', '-d', 'HEAD']);
+    }
+    return { undoneOid: headOid, message };
   }),
   discard: (dir, paths) => mutate(dir, root => run(root, ['restore', '--worktree', '--', ...files(paths)])),
   submodules: dir => read(dir, async root => {
@@ -811,4 +902,53 @@ for (const [method, command] of [['merge', 'merge'], ['rebase', 'rebase'], ['che
   if (action) { if (!['abort', 'continue', 'skip'].includes(action) || (method === 'merge' && action === 'skip')) throw new Error('Invalid operation action'); return run(root, [command, `--${action}`]); }
   return run(root, [command, ...(['merge', 'revert'].includes(method) ? ['--no-edit'] : []), await refExists(root, ref)]);
 });
+function parseConflictBlocks(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const startMatch = lines[i].match(/^<{7}(?:\s+(.*))?$/);
+    if (!startMatch) { i++; continue; }
+    const startLine = i;
+    const currentLabel = (startMatch[1] || 'Current (HEAD)').trim();
+    const currentLines = [];
+    const incomingLines = [];
+    let state = 'current';
+    let endLine = -1;
+    let incomingLabel = 'Incoming';
+    i++;
+    while (i < lines.length) {
+      if (state === 'current' && /^\|{7}(?:\s+.*)?$/.test(lines[i])) {
+        state = 'base';
+      } else if ((state === 'current' || state === 'base') && /^={7}$/.test(lines[i])) {
+        state = 'incoming';
+      } else if (state === 'incoming' && /^>{7}(?:\s+(.*))?$/.test(lines[i])) {
+        const endMatch = lines[i].match(/^>{7}(?:\s+(.*))?$/);
+        incomingLabel = (endMatch[1] || 'Incoming').trim();
+        endLine = i;
+        break;
+      } else if (state === 'current') {
+        currentLines.push(lines[i]);
+      } else if (state === 'incoming') {
+        incomingLines.push(lines[i]);
+      }
+      i++;
+    }
+    if (endLine !== -1) {
+      blocks.push({
+        index: blocks.length,
+        startLine,
+        endLine,
+        currentLabel,
+        incomingLabel,
+        currentLines,
+        incomingLines,
+        current: currentLines.join('\n'),
+        incoming: incomingLines.join('\n')
+      });
+    }
+    i++;
+  }
+  return blocks;
+}
 module.exports = api;

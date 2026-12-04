@@ -67,6 +67,20 @@ test('Sprint 5: discardPatch, compareCommits/Diff, advanced history search, patc
     execFileSync('git', ['config', '--local', 'commit.template', '.gitmessage'], { cwd: dir });
     assert.match((await git.getConfig(dir)).commitTemplate, /^feat: /);
 
+    // undoLastCommit: normal commit & root commit & unborn rejection
+    const u1 = await git.undoLastCommit(dir);
+    assert.equal(u1.undoneOid, c2);
+    assert.equal(u1.message, 'second commit');
+    assert.equal((await git.history(dir, { ref: 'HEAD', limit: 1 }))[0].oid, c1);
+    assert.ok((await git.status(dir)).files.some(f => f.path === 'doc.txt' && f.index === 'M'));
+
+    const u2 = await git.undoLastCommit(dir);
+    assert.equal(u2.undoneOid, c1);
+    assert.equal(u2.message, 'first commit');
+    assert.equal((await git.status(dir)).unborn, true);
+    assert.ok((await git.status(dir)).files.some(f => f.path === 'doc.txt' && f.index === 'A'));
+    await assert.rejects(git.undoLastCommit(dir));
+
     // DPAPI secretCodec round-trip in store.js
     store.setSecretCodec({
       encrypt: s => Buffer.from('ENC:' + s).toString('base64'),

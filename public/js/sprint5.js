@@ -113,6 +113,39 @@
   }
 
   // =========================================================================
+  // 3.5 Undo Last Commit (VS Code style: git reset --soft HEAD~1 + restore message)
+  // =========================================================================
+  function undoLastCommitUI() {
+    if (!state.repo || state.busy) return;
+    if (state.status?.unborn) {
+      notice(new Error('취소할 커밋이 없습니다.'));
+      return;
+    }
+    confirmAction(
+      '마지막 커밋 취소',
+      '가장 최근 커밋을 취소합니다 (git reset --soft HEAD~1).\n변경된 파일들은 스테이지에 그대로 유지되며, 커밋 메시지가 입력창에 복원됩니다.\n이미 원격에 푸시한 공유 커밋인지 확인하세요.',
+      async () => {
+        const res = await api('undo-last-commit', {}, 'POST');
+        if (res?.message) {
+          $('commit-message').value = res.message;
+          ST.saveDraft();
+        }
+        ST.showView('status');
+        await refresh();
+        $('commit-message')?.focus();
+      }
+    );
+  }
+  const commitActionsBar = document.querySelector('.commit-actions');
+  if (commitActionsBar && !commitActionsBar.querySelector('.undo-commit-btn')) {
+    const undoBtn = button('마지막 커밋 취소', undoLastCommitUI, 'undo-commit-btn');
+    undoBtn.title = '마지막 커밋을 취소하고 변경 사항을 스테이지에 유지합니다 (Undo Last Commit)';
+    const optBtn = commitActionsBar.querySelector('.commit-options');
+    if (optBtn) optBtn.before(undoBtn);
+    else $('commit-submit')?.before(undoBtn);
+  }
+
+  // =========================================================================
   // 4. Drag-and-Drop File Staging / Unstaging
   // =========================================================================
   function wireDragContainer(containerId, isStagedContainer) {
@@ -685,6 +718,7 @@
   // Wire new commands
   const origCmd = ST.getCommand();
   ST.setCommand(name => {
+    if (name === 'undo-last-commit') { undoLastCommitUI(); return; }
     if (name === 'terminal') { void window.electronAPI?.openTerminal?.(state.repo).catch(notice); return; }
     if (name === 'patch') { openPatchDialog(); return; }
     if (name === 'ssh-keys') { void openSshKeysDialog().catch(notice); return; }
