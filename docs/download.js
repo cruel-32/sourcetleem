@@ -21,14 +21,29 @@
     get('version-pill').textContent = `${tag ? '최신 버전 ' + tag : 'GitHub Releases'} · ${label}`;
     get('release-meta').textContent = `${tag}${date ? ' (' + date + ' 배포)' : ''} · ${mac ? 'Apple Silicon(M 시리즈) / Intel · Git 필요' : 'Windows 10 / 11 (x64) · Git for Windows 필요'}`;
     const assets = Array.isArray(release?.assets) ? release.assets : [];
+    const formatSize = bytes => {
+      if (!bytes || !Number.isFinite(bytes)) return '';
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+    };
     const buttons = [
-      [get('btn-setup'), mac ? /-mac-arm64\.dmg$/i : /setup.*\.exe$/i, mac ? 'macOS · Apple Silicon (.dmg)' : 'Windows 설치 파일 (.exe)'],
-      [get('btn-portable'), mac ? /-mac-x64\.dmg$/i : /portable.*\.exe$/i, mac ? 'macOS · Intel (.dmg)' : '무설치 포터블 (.exe)']
+      [get('btn-setup'), mac ? /-mac-arm64\.dmg$/i : /setup.*\.exe$/i, mac ? 'macOS · Apple Silicon' : 'Windows 설치 파일'],
+      [get('btn-portable'), mac ? /-mac-x64\.dmg$/i : /portable.*\.exe$/i, mac ? 'macOS · Intel' : '무설치 포터블']
     ];
     for (const [button, pattern, text] of buttons) {
       const asset = assets.find(a => pattern.test(a.name));
       button.href = asset?.browser_download_url || releasesUrl;
-      button.textContent = text + (release && !asset ? ' · 릴리즈에서 확인' : '');
+      button.replaceChildren();
+      const titleEl = document.createElement('span');
+      titleEl.textContent = text;
+      const metaEl = document.createElement('small');
+      if (asset) {
+        const sizeText = formatSize(asset.size);
+        metaEl.textContent = sizeText ? `${asset.name} · ${sizeText}` : asset.name;
+      } else {
+        metaEl.textContent = release ? '릴리즈 페이지에서 확인' : (mac ? '.dmg · GitHub Releases' : '.exe · GitHub Releases');
+      }
+      button.append(titleEl, metaEl);
     }
     get('notice-git').innerHTML = mac
       ? '<strong>Git 필요</strong>: 터미널에서 <code>git --version</code>으로 확인하세요. Git이 없다면 <code>xcode-select --install</code>로 명령줄 개발 도구를 설치하세요.'
